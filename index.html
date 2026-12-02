@@ -127,6 +127,8 @@ function frame(obj) {
   controls.target.set(0, size.y / 2, 0);
   controls.minDistance = r * 0.5;
   controls.maxDistance = dist * 4;
+  const az = parseFloat(new URLSearchParams(location.search).get('az')); // ?az=deg rotates the start view (QC / screenshots)
+  if (!isNaN(az)) camera.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(az));
   controls.update();
   grid.scale.setScalar(Math.max(1, Math.ceil(r * 2)) / 4);
 }
@@ -189,7 +191,7 @@ resize();
 try {
   manifest = await (await fetch('assets/manifest.json')).json();
 } catch (e) { $('msg').textContent = 'Could not load assets/manifest.json'; }
-show(0);
+show(parseInt(new URLSearchParams(location.search).get('i') || '0', 10) || 0);  // ?i=N picks the asset
 </script>
 </body>
 </html>
