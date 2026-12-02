@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 
 // ---------- atlas ----------
 export class Atlas {
-  constructor(size) { this.size = size; this.ops = []; }
+  constructor(w, h = w) { this.w = w; this.h = h; this.ops = []; }
   /** Crop sr (source px) of an image and resample it into dr (atlas px). */
   async crop(src, sr, dr) {
     const input = await sharp(src)
@@ -24,7 +24,7 @@ export class Atlas {
     this.ops.push({ input: await sharp(Buffer.from(s)).png().toBuffer(), left: dr.x, top: dr.y });
   }
   async png() {
-    return sharp({ create: { width: this.size, height: this.size, channels: 3, background: '#808080' } })
+    return sharp({ create: { width: this.w, height: this.h, channels: 3, background: '#808080' } })
       .composite(this.ops).png().toBuffer();
   }
 }
@@ -32,7 +32,8 @@ export class Atlas {
 /** Atlas rect + (fu,fv) in 0..1 (fv=0 is the TOP of the rect) -> glTF uv (v down, flipY=false). 0.5px inset stops bleed. */
 export function rectUV(r, S, fu, fv) {
   const i = 0.5;
-  return [(r.x + i + fu * (r.w - 2 * i)) / S, (r.y + i + fv * (r.h - 2 * i)) / S];
+  const sw = S.w ?? S, sh = S.h ?? S;   // S: number (square) or {w,h}
+  return [(r.x + i + fu * (r.w - 2 * i)) / sw, (r.y + i + fv * (r.h - 2 * i)) / sh];
 }
 
 // ---------- geometry ----------
@@ -175,4 +176,135 @@ export async function exportGLB({ name, geo, atlasPng, out }) {
   const size = (await fs.stat(out)).size;
   const tris = idx.length / 3;
   return { tris, verts: geo.attributes.position.count, bytes: size };
+}
+
+// ---------- photo-driven lathes (front + back product photos on a plain background) ----------
+/** Per-row left/right extents of the object in a photo cell (cell = {x,y,w,h} in source px). Returns absolute source px. */
+async function silhouetteColor(src, cell, { thr = 34, margin = 6 } = {}) {
+  const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h })
+    .removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, rows = [];
+  const px = (x, y, c) => data[(y * W + x) * 3 + c];
+  for (let y = 0; y < info.height; y++) {
+    const bg = [0, 1, 2].map((c) => { let s = 0; for (let k = 0; k < 6; k++) s += px(margin + k, y, c) + px(W - 1 - margin - k, y, c); return s / 12; });
+    let best = null, run = null, gap = 0;
+    for (let x = margin + 6; x < W - margin - 6; x++) {
+      const d = Math.hypot(px(x, y, 0) - bg[0], px(x, y, 1) - bg[1], px(x, y, 2) - bg[2]);
+      if (d > thr) { if (!run) run = { l: x, r: x }; run.r = x; gap = 0; }
+      else if (run && ++gap > 5) { if (!best || run.r - run.l > best.r - best.l) best = run; run = null; gap = 0; }
+    }
+    if (run && (!best || run.r - run.l > best.r - best.l)) best = run;
+    rows.push(best && best.r - best.l >= 3 ? { l: best.l + cell.x, r: best.r + cell.x } : null);
+  }
+  const ys = rows.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
+  const top = ys[0], bot = ys[ys.length - 1], out = [];
+  for (let y = top; y <= bot; y++) out.push({ y: y + cell.y, ...(rows[y] || out[out.length - 1]) });
+  const med = (a, i, k) => { const w = a.slice(Math.max(0, i - k), i + k + 1).sort((p, q) => p - q); return w[w.length >> 1]; };
+  const ls = out.map((o) => o.l), rs = out.map((o) => o.r);
+  return out.map((o, i) => ({ y: o.y, l: med(ls, i, 2), r: med(rs, i, 2) }));
+}
+
+/** Ramer-Douglas-Peucker on indices 0..n-1; err(i, a, b) = deviation of point i from the a-b chord. Returns kept indices. */
+export function rdp(n, err, eps) {
+  const keep = new Set([0, n - 1]);
+  (function rec(a, b) {
+    let m = -1, md = eps;
+    for (let i = a + 1; i < b; i++) { const d = err(i, a, b); if (d > md) { md = d; m = i; } }
+    if (m >= 0) { keep.add(m); rec(a, m); rec(m, b); }
+  })(0, n - 1);
+  return [...keep].sort((p, q) => p - q);
+}
+
+/**
+ * Lathe whose outline, centre-line and texture all come from front/back photos.
+ * front/back: silhouette() rows. Atlas rects frontRect/backRect receive the cropped photos.
+ * mpp = metres per source px. Axis is vertical, front photo faces +Z, origin at the bottom centre.
+ */
+export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true }) {
+  const ext = (rows) => ({ top: rows[0].y, bot: rows[rows.length - 1].y,
+    lo: Math.min(...rows.map((r) => r.l)), hi: Math.max(...rows.map((r) => r.r)) });
+  const F = ext(front), B = ext(back);
+  const cx = (r) => (r.l + r.r) / 2, hw = (r) => Math.max(0.5, (r.r - r.l) / 2 - shrink);
+  const cx0 = wobble ? (F.lo + F.hi) / 2 : null, cx0f = (F.lo + F.hi) / 2, cx0b = (B.lo + B.hi) / 2;
+  const keep = rdp(front.length, (i, a, b) => {
+    const t = (i - a) / (b - a);
+    const dw = Math.abs(hw(front[i]) - (hw(front[a]) * (1 - t) + hw(front[b]) * t));
+    const dc = wobble ? Math.abs(cx(front[i]) - (cx(front[a]) * (1 - t) + cx(front[b]) * t)) : 0;
+    return Math.max(dw, dc);
+  }, eps);
+  const rows = keep.map((i) => ({ y: front[i].y, r: hw(front[i]), c: wobble ? cx(front[i]) : cx0f }));
+  if (tip) { rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c }); rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c }); }
+  // profile is bottom->top, so reverse (photo y grows downward)
+  rows.reverse();
+  const bottomY = rows[0].y, scaleB = (B.bot - B.top) / (F.bot - F.top);
+  const crop = (E, rect) => ({ x: E.lo - 1, y: E.top - 1, w: E.hi - E.lo + 3, h: E.bot - E.top + 3, rect });
+  const cf = crop(F, frontRect), cb = crop(B, backRect);
+  const half = (isFront) => {
+    const pts = rows.map((r) => new THREE.Vector2(r.r * mpp, (bottomY - r.y) * mpp));
+    const g = new THREE.LatheGeometry(pts, segs, isFront ? -Math.PI / 2 : Math.PI / 2, Math.PI);
+    const pos = g.attributes.position, uv = g.attributes.uv, nor = g.attributes.normal;
+    const ring = rows.length;
+    for (let i = 0; i < pos.count; i++) {
+      const j = i % ring, off = (rows[j].c - cx0f) * mpp;   // centre-line offset (eggplant bend)
+      pos.setX(i, pos.getX(i) + off);
+      const x = pos.getX(i), y = pos.getY(i);
+      const ypx = bottomY - y / mpp;
+      let u, v;
+      if (isFront) { u = (cx0f + x / mpp - cf.x) / cf.w; v = (ypx - cf.y) / cf.h; }
+      else { u = (cx0b - scaleB * (x / mpp) - cb.x) / cb.w; v = (B.top + (ypx - F.top) * scaleB - cb.y) / cb.h; }
+      uv.setXY(i, ...rectUV(isFront ? cf.rect : cb.rect, S, Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))));
+    }
+    return g;
+  };
+  return { geo: mergeParts([half(true), half(false)]), cropF: cf, cropB: cb, height: (bottomY - rows[rows.length - 1].y) * -mpp };
+}
+
+/** Per-row object extents from horizontal edge gradients (robust to soft shadows and clear glass). Absolute source px. */
+export async function silhouette(src, cell, { thr = 16, margin = 8, minW = 4 } = {}) {
+  const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h })
+    .greyscale().blur(1.2).raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, rows = [];
+  for (let y = 0; y < info.height; y++) {
+    let l = -1, r = -1;
+    for (let x = margin + 3; x < W - margin - 3; x++) {
+      const g = Math.abs(data[y * W + x + 2] - data[y * W + x - 2]);
+      if (g > thr) { if (l < 0) l = x; r = x; }
+    }
+    rows.push(l >= 0 && r - l >= minW ? { l: l + 2 + cell.x, r: r - 2 + cell.x } : null);
+  }
+  const ys = rows.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
+  const out = [];
+  for (let y = ys[0]; y <= ys[ys.length - 1]; y++) out.push({ y: y + cell.y, ...(rows[y] || out[out.length - 1]) });
+  const med = (a, i, k) => { const w = a.slice(Math.max(0, i - k), i + k + 1).sort((p, q) => p - q); return w[w.length >> 1]; };
+  const ls = out.map((o) => o.l), rs = out.map((o) => o.r);
+  return out.map((o, i) => ({ y: o.y, l: med(ls, i, 3), r: med(rs, i, 3) }));
+}
+
+function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear glass) between rows y0-1 and y1+1
+  const a = rows.find((r) => r.y === y0 - 1), b = rows.find((r) => r.y === y1 + 1);
+  return rows.map((r) => { if (r.y < y0 || r.y > y1) return r; const t = (r.y - a.y) / (b.y - a.y);
+    return { y: r.y, l: Math.round(a.l + (b.l - a.l) * t), r: Math.round(a.r + (b.r - a.r) * t) }; });
+}
+
+/**
+ * One call = whole photo prop: silhouettes -> lathe -> atlas (front+back crops side by side) -> AO -> slim GLB.
+ * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
+ * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
+ */
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
+  let front = await silhouette(src, frontCell); const back = await silhouette(src, backCell);
+  for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
+  const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r));
+    return { x: lo - 1, y: rows[0].y - 1, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 3 }; };
+  const cf = cropOf(front), cb = cropOf(back), rd = Math.round;
+  const frontRect = { x: 0, y: 0, w: rd(cf.w * scale), h: rd(cf.h * scale) };
+  const backRect = { x: frontRect.w + 2, y: 0, w: rd(cb.w * scale), h: rd(cb.h * scale) };
+  const S = { w: backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h) };
+  const atlas = new Atlas(S.w, S.h);
+  await atlas.crop(src, cf, frontRect); await atlas.crop(src, cb, backRect);
+  const atlasPng = await atlas.png();
+  await fs.writeFile(dir + '/atlas.png', atlasPng);
+  let { geo } = photoLathe({ front, back, frontRect, backRect, S, mpp, eps, segs, wobble });
+  geo = post(geo); bakeAO(geo);
+  return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
 }

@@ -1,0 +1,32 @@
+# image2ps2
+Concept art/dielines -> tiny PS2-style GLBs, viewed in a mobile-first three.js gallery (`index.html`).
+Skill: `.claude/skills/ps2-prop-pipeline` (style rules). We use a Node-only variant of it (no build.html).
+
+## Layout
+- `assets/*.glb` + `assets/manifest.json` (`{name,file,prop?}`; `prop` = folder in `props/`). Gallery needs a manifest entry per GLB.
+- `props/<p>/` `concept.jpg`, `build.mjs` (source of truth), `atlas.png`, `preview.png`.
+- `tools/lib.mjs` shared helpers; `tools/preview.mjs` screenshots.
+- Serve root over HTTP (not file://). Gallery URL params: `?i=N` asset, `?az=deg` view.
+
+## Commands (setup once: `cd tools && npm i`)
+- `npm run build` (in tools/) or `node props/<p>/build.mjs` from root -> writes `assets/<name>.glb` (~15KB, 256px WebP, meshopt).
+- `npm run preview` -> `props/*/preview.png` (3 views + atlas). LOOK at it. Needs playwright (found in /opt/node-tools).
+
+## New prop
+Copy a `props/*/build.mjs`, set crops/dims, add manifest entry with `prop`. lib.mjs API:
+`Atlas(size).crop(src,srcRect,dstRect)/.svg(dstRect,svg)/.png()`, `rectUV(rect,S,fu,fv)` (fv=0 top),
+`pillowBox({W,H,D,seg,bulge,faces:{px,nx,py,ny,pz,nz:{rect,flip?}},S})`,
+`lathePart(pts[[r,y]] bottom->top,segs,(u,y)=>uv)` (u=.5 faces +Z), `disc(r,y,segs,up,(x,z)=>uv)`,
+`mergeParts`, `bakeAO`, `exportGLB({name,geo,atlasPng,out})`.
+
+Photo sheets (front+back product photos on plain bg): `buildPhotoProp({name,out,dir,src,frontCell,backCell,mpp,scale,eps,segs,wobble,patch,post})`
+derives outline+centreline from edge gradients (`silhouette`), lathes it, packs both crops as atlas. ~10 lines: see `props/oyster/build.mjs`.
+`props/sheet2.jpg` = 4x2 grid (cells 256px): eggplant, tea tin, oyster, rice wine, each front|back. `patch:[[y0,y1]]` bridges clear-glass dropouts.
+
+## Conventions
+- 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
+- Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.
+  Panel narrower than front -> put on a side face; unused faces get a flat `plain` rect.
+- Crop inside panel edges: dieline grid/outlines bleed otherwise. Cut-outs (handle holes) -> paint over with svg.
+- Text stays readable at 256 only if big; else raise atlas size.
+- Commit + push to the session branch; don't open PRs unless asked.
