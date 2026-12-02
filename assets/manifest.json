@@ -10,5 +10,9 @@
   {"name": "Oyster Sauce 2", "file": "oyster-sauce-2.glb", "prop": "oyster2"},
   {"name": "Rice Wine 2", "file": "rice-wine-2.glb", "prop": "ricewine2"},
   {"name": "Mango", "file": "mango.glb", "prop": "mango"},
-  {"name": "Yellow Squash", "file": "yellow-squash.glb", "prop": "squash"}
+  {"name": "Yellow Squash", "file": "yellow-squash.glb", "prop": "squash"},
+  {"name": "Scallions", "file": "scallions.glb", "prop": "scallion"},
+  {"name": "Napa Cabbage", "file": "napa-cabbage.glb", "prop": "napa"},
+  {"name": "Daikon", "file": "daikon-radish.glb", "prop": "daikon"},
+  {"name": "Soy Sauce", "file": "soy-sauce.glb", "prop": "soysauce"}
 ]

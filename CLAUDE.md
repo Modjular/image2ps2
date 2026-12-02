@@ -26,6 +26,10 @@ derives outline+centreline from edge gradients (`silhouette`), lathes it, packs 
 Magenta-key sheets (`props/sheet3.jpg`, 4x4 cells, col0=front col2=back): pass `key:true, length:<real m of front silhouette height>`;
 atlas crops are despilled automatically. `zScale` flattens depth (mango), `post:layDown` lays a shape on its side. Props: oyster2, ricewine2, mango, squash.
 
+Thin/see-through things (scallions, herbs): `buildCardProp({name,out,dir,src,frontCell,backCell,sideCell,length})` = 4 crossed alpha-cutout quads
+(alphaMode MASK, 8 tris). Sheet 4 (`props/sheet4.jpg`, same 4x4 layout, front|side|back|top): scallion (cards), napa, daikon, soysauce (lathes).
+Watch gutters: cell crops must stay clear of the white grid lines (bottom row needs y inset ~14).
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.

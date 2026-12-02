@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 
 // ---------- atlas ----------
 export class Atlas {
-  constructor(w, h = w) { this.w = w; this.h = h; this.ops = []; }
+  constructor(w, h = w, alpha = false) { this.w = w; this.h = h; this.alpha = alpha; this.ops = []; }
   /** Crop sr (source px) of an image and resample it into dr (atlas px). */
   async crop(src, sr, dr, key = null) {   // key=[r,g,b]: replace key-coloured background + blended fringe with nearest object pixel
     let img = sharp(src).extract({ left: sr.x, top: sr.y, width: sr.w, height: sr.h });
@@ -49,8 +49,12 @@ export class Atlas {
     const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${dr.w}" height="${dr.h}">${inner}</svg>`;
     this.ops.push({ input: await sharp(Buffer.from(s)).png().toBuffer(), left: dr.x, top: dr.y });
   }
+  async raw(rgba, w, h, dr) {   // insert a raw RGBA buffer, resampled into dr
+    const input = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).resize(dr.w, dr.h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
+    this.ops.push({ input, left: dr.x, top: dr.y });
+  }
   async png() {
-    return sharp({ create: { width: this.w, height: this.h, channels: 3, background: '#808080' } })
+    return sharp({ create: { width: this.w, height: this.h, channels: this.alpha ? 4 : 3, background: this.alpha ? { r: 0, g: 0, b: 0, alpha: 0 } : '#808080' } })
       .composite(this.ops).png().toBuffer();
   }
 }
@@ -169,7 +173,7 @@ export function bakeAO(geo, samples = 48) {
 }
 
 // ---------- export + slim pass ----------
-export async function exportGLB({ name, geo, atlasPng, out }) {
+export async function exportGLB({ name, geo, atlasPng, out, alpha = false }) {
   const doc = new Document();
   const buf = doc.createBuffer();
   const mk = (type, arr, a) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf);
@@ -182,6 +186,7 @@ export async function exportGLB({ name, geo, atlasPng, out }) {
     .setIndices(mk('SCALAR', idx));
   const tex = doc.createTexture(name + '_atlas').setImage(new Uint8Array(atlasPng)).setMimeType('image/png');
   const mat = doc.createMaterial(name).setBaseColorTexture(tex).setRoughnessFactor(0.8).setMetallicFactor(0);
+  if (alpha) mat.setAlphaMode('MASK').setAlphaCutoff(0.5);   // cut-out cards
   prim.setMaterial(mat);
   const mesh = doc.createMesh(name).addPrimitive(prim);
   const node = doc.createNode(name).setMesh(mesh);
@@ -362,4 +367,60 @@ export async function silhouetteKey(src, cell, { key = [255, 0, 255], thr = 120,
 export function layDown(g) {
   g.rotateZ(-Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox;
   g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, 0); return g;
+}
+
+/** Cut an object out of a magenta-key photo cell. Returns tight RGBA (alpha 0/255, transparent texels carry nearby object colour). */
+async function keyCutout(src, cell) {
+  const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height, op = new Uint8Array(W * H);
+  let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 3, r = data[i], g = data[i + 1], b = data[i + 2];
+    if (Math.min(r, b) - g < 22) { op[y * W + x] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, out = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const row = (x) => op[(y + y0) * W + x + x0];
+    for (let x = 0; x < w; x++) {
+      let n = -1; for (let d = 0; d < 4 && n < 0; d++) { if (x - d >= 0 && row(x - d)) n = x - d; else if (x + d < w && row(x + d)) n = x + d; }
+      const o = (y * w + x) * 4;
+      if (n >= 0) { const i = ((y + y0) * W + n + x0) * 3; out[o] = data[i]; out[o + 1] = data[i + 1]; out[o + 2] = data[i + 2]; out[o + 3] = row(x) ? 255 : 0; }
+      else { out[o] = 70; out[o + 1] = 110; out[o + 2] = 50; out[o + 3] = 0; }
+    }
+  }
+  return { rgba: out, w, h, x0: x0 + cell.x, y0: y0 + cell.y };
+}
+
+/**
+ * Crossed alpha-cutout cards (scallions, herbs, grass): 2 cards x 2 faces from front/back/side photos on a key background.
+ * length = real height (m) of the front cut-out. Cards are single-sided; side view is mirrored for -X.
+ */
+export async function buildCardProp({ name, out, dir, src, frontCell, backCell, sideCell, length, scale = 1 }) {
+  const F = await keyCutout(src, frontCell), B = await keyCutout(src, backCell), Sd = await keyCutout(src, sideCell);
+  const mpp = length / F.h, rd = Math.round;
+  const rf = { x: 0, y: 0, w: rd(F.w * scale), h: rd(F.h * scale) };
+  const rb = { x: rf.w + 2, y: 0, w: rd(B.w * scale), h: rd(B.h * scale) };
+  const rs = { x: rb.x + rb.w + 2, y: 0, w: rd(Sd.w * scale), h: rd(Sd.h * scale) };
+  const S = { w: rs.x + rs.w, h: Math.max(rf.h, rb.h, rs.h) };
+  const atlas = new Atlas(S.w, S.h, true);
+  await atlas.raw(F.rgba, F.w, F.h, rf); await atlas.raw(B.rgba, B.w, B.h, rb); await atlas.raw(Sd.rgba, Sd.w, Sd.h, rs);
+  const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
+  // [photo, rect, rotY, mirror] -> a quad facing +Z/-Z/+X/-X
+  const card = (c, rect, rotY, mirror) => {
+    const w = c.w * mpp, h = c.h * mpp, g = new THREE.PlaneGeometry(w, h);
+    g.rotateY(rotY); g.translate(0, h / 2, 0);
+    const p = g.attributes.position, uv = g.attributes.uv, a = Math.abs(Math.round(Math.sin(rotY)));   // a=1: card lies in the Z-Y plane
+    for (let i = 0; i < uv.count; i++) {
+      const t = a ? p.getZ(i) : p.getX(i);                      // coordinate along the card's width
+      let fu = (t + w / 2) / w;
+      if (rotY === Math.PI || rotY === Math.PI / 2) fu = 1 - fu; // viewed from -Z / +X, photo-left sits at larger t
+      if (mirror) fu = 1 - fu;
+      uv.setXY(i, ...rectUV(rect, S, fu, 1 - p.getY(i) / h));
+    }
+    g.translate(a ? Math.sign(Math.sin(rotY)) * 0.0004 : 0, 0, a ? 0 : Math.cos(rotY) * 0.0004);
+    return g;
+  };
+  const geo = mergeParts([card(F, rf, 0, false), card(B, rb, Math.PI, false), card(Sd, rs, Math.PI / 2, false), card(Sd, rs, -Math.PI / 2, true)]);
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(0.95), 3));
+  return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: true })), atlas: `${S.w}x${S.h}` };
 }
