@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>image2ps2 Gallery</title>
+<style>
+  :root { --bg:#14161a; --panel:#1e2126; --fg:#e8eaed; --dim:#9aa0a6; --accent:#6ea8fe; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font:14px/1.4 system-ui, sans-serif; overflow:hidden; overscroll-behavior:none; }
+  #view { position:fixed; inset:0; touch-action:none; }
+  #view canvas { display:block; width:100%; height:100%; }
+  .bar { position:fixed; left:0; right:0; padding:10px 16px; background:var(--panel);
+    display:flex; gap:8px; align-items:center; }
+  #top { top:0; padding-top:calc(10px + env(safe-area-inset-top)); justify-content:space-between; }
+  #bottom { bottom:0; padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
+  #title { font-weight:600; flex:1; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  button { background:#2b2f36; color:var(--fg); border:1px solid #3a3f47; border-radius:8px;
+    padding:10px 14px; min-height:44px; font:inherit; }
+  button[aria-pressed="true"] { background:var(--accent); color:#0b1220; border-color:var(--accent); }
+  #toggles { display:flex; gap:8px; width:100%; }
+  #toggles button { flex:1; padding:8px 4px; min-height:40px; }
+  #stats { position:fixed; left:16px; top:calc(70px + env(safe-area-inset-top)); color:var(--dim);
+    font:12px/1.5 ui-monospace, monospace; white-space:pre; pointer-events:none; text-shadow:0 1px 2px #000; }
+  #msg { position:fixed; inset:0; display:grid; place-items:center; color:var(--dim); pointer-events:none; text-align:center; padding:16px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="stats"></div>
+<div id="msg">Loading…</div>
+<div class="bar" id="top">
+  <button id="prev" aria-label="Previous asset">‹</button>
+  <div id="title"></div>
+  <button id="next" aria-label="Next asset">›</button>
+</div>
+<div class="bar" id="bottom">
+  <div id="toggles">
+    <button data-t="wire" aria-pressed="false">Wire</button>
+    <button data-t="nearest" aria-pressed="true">Nearest</button>
+    <button data-t="unlit" aria-pressed="false">Unlit</button>
+    <button data-t="grid" aria-pressed="true">Grid</button>
+    <button data-t="bg" aria-pressed="false">BG</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const $ = (id) => document.getElementById(id);
+const host = $('view');
+const state = { wire:false, nearest:true, unlit:false, grid:true, bg:false };
+const BGS = [0x14161a, 0x808080];
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BGS[0]);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+const grid = new THREE.GridHelper(4, 16, 0x555b66, 0x2c3038);
+scene.add(grid);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+let manifest = [], index = 0, current = null, loadId = 0;
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+function applyState() {
+  scene.background.setHex(BGS[state.bg ? 1 : 0]);
+  grid.visible = state.grid;
+  if (!current) return;
+  current.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!o.userData.lit) o.userData.lit = o.material;
+    if (!o.userData.unlit) {
+      const m = o.userData.lit;
+      o.userData.unlit = new THREE.MeshBasicMaterial({
+        map: m.map, vertexColors: !!o.geometry.attributes.color,
+        alphaTest: m.alphaTest, transparent: m.transparent, side: m.side });
+    }
+    o.material = state.unlit ? o.userData.unlit : o.userData.lit;
+    o.material.wireframe = state.wire;
+    const map = o.userData.lit.map;
+    if (map) {
+      map.magFilter = state.nearest ? THREE.NearestFilter : THREE.LinearFilter;
+      map.minFilter = state.nearest ? THREE.NearestMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+      map.needsUpdate = true;
+    }
+    o.material.needsUpdate = true;
+  });
+}
+
+function frame(obj) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  obj.position.sub(center);          // center on origin
+  obj.position.y += size.y / 2;      // sit on grid
+  const r = Math.max(size.x, size.y, size.z) || 1;
+  const dist = r / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.9;
+  camera.position.set(dist * 0.6, size.y * 0.9 + dist * 0.3, dist * 0.8);
+  controls.target.set(0, size.y / 2, 0);
+  controls.minDistance = r * 0.5;
+  controls.maxDistance = dist * 4;
+  controls.update();
+  grid.scale.setScalar(Math.max(1, Math.ceil(r * 2)) / 4);
+}
+
+function stats(obj, entry) {
+  let tris = 0, verts = 0, tex = [];
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    verts += g.attributes.position.count;
+    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    const img = o.userData.lit?.map?.image;
+    if (img) tex.push(`${img.width}x${img.height}`);
+  });
+  const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+  $('stats').textContent =
+    `${entry.file}\ntris ${tris}  verts ${verts}\ntex ${tex.join(', ') || 'none'}\n` +
+    `size ${s.x.toFixed(2)} x ${s.y.toFixed(2)} x ${s.z.toFixed(2)}`;
+}
+
+async function show(i) {
+  if (!manifest.length) { $('msg').textContent = 'No assets in assets/manifest.json'; return; }
+  index = (i + manifest.length) % manifest.length;
+  const entry = manifest[index], id = ++loadId;
+  $('title').textContent = `${entry.name} (${index + 1}/${manifest.length})`;
+  $('msg').textContent = 'Loading…';
+  if (current) { scene.remove(current); current = null; }
+  try {
+    const gltf = await loader.loadAsync('assets/' + entry.file);
+    if (id !== loadId) return;
+    current = gltf.scene;
+    scene.add(current);
+    frame(current);
+    applyState();
+    stats(current, entry);
+    $('msg').textContent = '';
+  } catch (e) {
+    if (id !== loadId) return;
+    $('msg').textContent = 'Failed to load ' + entry.file + ': ' + e.message;
+    $('stats').textContent = '';
+  }
+}
+
+$('prev').onclick = () => show(index - 1);
+$('next').onclick = () => show(index + 1);
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') show(index - 1);
+  if (e.key === 'ArrowRight') show(index + 1);
+});
+document.querySelectorAll('#toggles button').forEach((b) => {
+  b.onclick = () => {
+    state[b.dataset.t] = !state[b.dataset.t];
+    b.setAttribute('aria-pressed', String(state[b.dataset.t]));
+    applyState();
+  };
+});
+
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+resize();
+try {
+  manifest = await (await fetch('assets/manifest.json')).json();
+} catch (e) { $('msg').textContent = 'Could not load assets/manifest.json'; }
+show(0);
+</script>
+</body>
+</html>
