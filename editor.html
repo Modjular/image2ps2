@@ -35,7 +35,7 @@
   #box { position:absolute; border:1px dashed var(--accent); background:rgba(110,168,254,.12); pointer-events:none; display:none; }
   #msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--dim); pointer-events:none; text-align:center; padding:16px; }
   #tabs { display:flex; border-bottom:1px solid var(--line); flex:none; }
-  #tabs button { flex:1; border:0; border-radius:0; background:none; min-height:38px; color:var(--dim); border-bottom:2px solid transparent; }
+  #tabs button { flex:1; min-width:0; padding:6px 2px; font-size:12.5px; border:0; border-radius:0; background:none; min-height:38px; color:var(--dim); border-bottom:2px solid transparent; }
   #tabs button[aria-selected="true"] { color:var(--fg); border-bottom-color:var(--accent); }
   .tab { display:none; overflow:auto; padding:10px 12px 24px; flex:1; min-height:0; -webkit-overflow-scrolling:touch; }
   .tab.on { display:block; }
@@ -80,6 +80,7 @@
     <button data-tool="rotate" title="Rotate (4)">Rotate</button>
     <button data-tool="scale" title="Scale (5)">Scale</button>
     <button data-tool="paint" title="Paint on the model (6)">Paint</button>
+    <button data-tool="ao" title="Paint ambient occlusion (shadow) onto vertices (7)">AO</button>
     <span class="sep"></span>
     <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
@@ -96,6 +97,8 @@
     <button role="tab" data-tab="mesh" aria-selected="false">Mesh</button>
     <button role="tab" data-tab="uv" aria-selected="false">UV</button>
     <button role="tab" data-tab="paint" aria-selected="false">Paint</button>
+    <button role="tab" data-tab="ao" aria-selected="false">AO</button>
+    <button role="tab" data-tab="build" aria-selected="false">Build</button>
     <button role="tab" data-tab="view" aria-selected="false">View</button>
   </div>
 
@@ -253,6 +256,67 @@
     <div class="grid g2"><button id="rcPick">Pick “From” (click atlas)</button><button id="rcApply">Replace</button></div>
   </div>
 
+  <!-- ===== AO ===== -->
+  <div class="tab" id="tab-ao">
+    <div class="hint">AO = baked shadow in the creases, stored per vertex. Use <b>View → AO only</b> to see it by itself.</div>
+    <h4>Bake</h4>
+    <div class="row"><label>Strength</label><input type="range" id="aoStr" min="0" max="100" value="65"><span class="v" id="aoStrv">65</span></div>
+    <div class="row"><label>Reach</label><input type="range" id="aoRad" min="1" max="100" value="33"><span class="v" id="aoRadv">33%</span></div>
+    <div class="row"><label>Samples</label><input type="range" id="aoSmp" min="8" max="128" value="48"><span class="v" id="aoSmpv">48</span></div>
+    <div class="row"><label>Top light</label><input type="range" id="aoLit" min="0" max="40" value="20"><span class="v" id="aoLitv">20</span></div>
+    <div class="grid g2"><button id="aoBake" class="on">Bake AO</button><label class="chk"><input type="checkbox" id="aoSelOnly"> Selection only</label></div>
+    <div class="hint">Reach = how far shadows look for blockers, as a share of the prop's size. “Top light” adds a gentle brighter-on-top tint.</div>
+    <h4>Hand-paint (AO tool in the top bar, or key 7)</h4>
+    <div class="grid" id="aoModes">
+      <button data-ao="dark" aria-pressed="true">Darken</button><button data-ao="light" aria-pressed="false">Lighten</button>
+      <button data-ao="smooth" aria-pressed="false">Smooth</button><button data-ao="reset" aria-pressed="false">Reset</button>
+    </div>
+    <div class="row"><label>Radius</label><input type="range" id="aoBR" min="5" max="150" value="25"><span class="v" id="aoBRv">25 mm</span></div>
+    <div class="row"><label>Amount</label><input type="range" id="aoBS" min="5" max="100" value="40"><span class="v" id="aoBSv">40</span></div>
+    <label class="chk"><input type="checkbox" id="aoShow" checked> Show AO only while painting</label>
+    <h4>Whole prop / selection</h4>
+    <div class="row"><label>Level</label><input type="range" id="aoLevel" min="0" max="100" value="100"><span class="v" id="aoLevelv">100</span></div>
+    <div class="grid g2"><button id="aoFill">Set selected to level</button><button id="aoClear">Clear all (white)</button></div>
+  </div>
+
+  <!-- ===== BUILD ===== -->
+  <div class="tab" id="tab-build">
+    <h4>Shape</h4>
+    <div class="row"><label>Type</label><select id="bType" style="flex:1">
+      <option value="box">Box</option><option value="round">Rounded (pillow) box</option><option value="cyl">Cylinder / jar / cone</option><option value="card">Flat card (cut-out)</option></select></div>
+    <div class="row"><label id="bL1">Width</label><input type="number" id="bA" value="10" step="0.5" min="0.5" style="width:60px">
+      <label id="bL2" style="min-width:0">Height</label><input type="number" id="bB" value="10" step="0.5" min="0.5" style="width:60px">
+      <label id="bL3" style="min-width:0">Depth</label><input type="number" id="bC" value="10" step="0.5" min="0.5" style="width:60px"><span class="dim">cm</span></div>
+    <div class="row"><label>Detail</label><input type="number" id="bSeg" value="2" min="1" max="8" style="width:52px"><span class="dim" id="bSegL">cuts per side</span>
+      <label style="min-width:0" id="bBulgeL">Puff</label><input type="number" id="bBulge" value="6" min="0" step="1" style="width:52px"><span class="dim">mm</span></div>
+    <div class="row"><label>Colour</label><input type="color" id="bCol" value="#b98a5a">
+      <label style="min-width:0">Atlas</label><select id="bAtlas"><option value="128">128</option><option value="256" selected>256</option><option value="512">512</option></select>
+      <label class="chk"><input type="checkbox" id="bLabel" checked> Face labels</label></div>
+    <label class="chk"><input type="checkbox" id="bAO" checked> Bake AO after building</label>
+    <div class="row"><label>Name</label><input type="text" id="bName" value="new-prop" style="flex:1"></div>
+    <div class="grid g2"><button id="bCreate" class="on">New prop (replaces)</button><button id="bAdd">Add as part</button></div>
+    <div class="row"><label>Place part</label><select id="bPlace" style="flex:1"><option value="ground">On the ground, centred</option><option value="top">On top of the prop</option><option value="side">Beside the prop (+X)</option></select></div>
+    <div class="row"><label>Detail px</label><input type="number" id="bDens" value="2" min="0.2" step="0.5" style="width:60px"><span class="dim">atlas px per cm (parts)</span></div>
+    <div class="hint">“New prop” discards the current one — download first. A part is added to the current prop with its own spot in the atlas (the atlas grows if it must), selected and ready to move with the Move tool.</div>
+
+    <h4>Pick faces by direction</h4>
+    <div class="grid g3" id="bDir">
+      <button data-d="0,0,1">Front</button><button data-d="0,0,-1">Back</button><button data-d="0,1,0">Top</button>
+      <button data-d="-1,0,0">Left</button><button data-d="1,0,0">Right</button><button data-d="0,-1,0">Bottom</button>
+    </div>
+    <div class="hint">Selects every face looking that way. Combine with the fill tools below, or use the Mesh / UV tabs on them.</div>
+
+    <h4>Fill the selected faces' texture</h4>
+    <div class="row"><label>Colour</label><input type="color" id="fCol" value="#d9d2c0"><button id="fFill" style="flex:1">Fill with colour</button></div>
+    <div class="row"><label>Image</label><button id="fPick" style="flex:1">Choose image…</button><input type="file" id="fFile" accept="image/*" hidden></div>
+    <div class="row"><label>Fit</label><select id="fFit"><option value="cover">Cover</option><option value="contain">Contain</option><option value="stretch">Stretch</option></select>
+      <select id="fRot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+      <label class="chk"><input type="checkbox" id="fFlip"> Mirror</label></div>
+    <div class="grid g2"><button id="fApply" disabled>Apply image</button><span class="hint" id="fName">no image chosen</span></div>
+    <div class="row"><label>Text</label><input type="text" id="fText" value="LABEL" style="flex:1;min-width:80px"><input type="color" id="fTCol" value="#222222"></div>
+    <div class="row"><label>Size</label><input type="range" id="fTSize" min="4" max="100" value="40"><span class="v" id="fTSizev">40%</span><button id="fStamp">Stamp</button></div>
+  </div>
+
   <!-- ===== VIEW ===== -->
   <div class="tab" id="tab-view">
     <h4>Shading</h4>
@@ -270,13 +334,18 @@
       <label class="chk"><input type="checkbox" id="vRuler"> 1 m ruler</label>
       <label class="chk"><input type="checkbox" id="vBg"> Grey bg</label>
     </div>
+    <h4>Lighting</h4>
+    <div class="grid g2" id="lightSel">
+      <button data-l="gallery" aria-pressed="true">Gallery</button><button data-l="flat" aria-pressed="false">Flat</button>
+      <button data-l="warm" aria-pressed="false">Warm</button><button data-l="harsh" aria-pressed="false">Harsh side</button>
+    </div>
     <h4>Camera</h4>
     <div class="grid g3" id="views">
       <button data-v="front">Front</button><button data-v="back">Back</button><button data-v="persp">3/4</button>
       <button data-v="left">Left</button><button data-v="right">Right</button><button data-v="top">Top</button>
     </div>
     <h4>Keys</h4>
-    <div class="hint">1–6 tools · F frame · A select all · Alt+A none · I invert · Ctrl+Z / Ctrl+Shift+Z undo / redo · [ ] brush size</div>
+    <div class="hint">1–7 tools · F frame · A select all · Alt+A none · I invert · Ctrl+Z / Ctrl+Shift+Z undo / redo · [ ] brush size</div>
   </div>
 </div>
 
@@ -322,7 +391,7 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.005, 100);
 camera.position.set(0.4, 0.35, 0.6);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444455, 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(2, 4, 3); scene.add(sun);
 const grid = new THREE.GridHelper(2, 40, 0x555b66, 0x2c3038); scene.add(grid);
 
@@ -483,6 +552,7 @@ function setGroupPos(g, x, y, z) {
   for (const i of gMem[g]) { P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; }
 }
 function posChanged() {
+  geo.boundingSphere = null; geo.boundingBox = null;
   geo.attributes.position.needsUpdate = true;
   pts.geometry.attributes.position.needsUpdate = true;
   wireMesh.geometry = mesh.geometry;
@@ -857,6 +927,7 @@ $('softR').oninput = (e) => { S.softR = e.target.value / 100; $('softRv').textCo
 function setTool(t) {
   S.tool = t;
   $$('#tools [data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  if (t === 'ao') beginAOView(); else endAOView();
   const leftFree = t === 'orbit' || t === 'move' || t === 'rotate' || t === 'scale';
   controls.mouseButtons = { LEFT: leftFree ? THREE.MOUSE.ROTATE : -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: leftFree ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE };
   controls.touches = { ONE: leftFree ? THREE.TOUCH.ROTATE : -1, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -872,14 +943,14 @@ dom.addEventListener('pointerdown', (e) => {
   if (pointers.size > 1) { gest = null; boxEl.style.display = 'none'; endStroke(); return; }
   if (e.button !== 0) return;
   const r = dom.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  if (S.tool === 'paint') { if (!tc.dragging) { gest = { paint: true }; paintAt3D(x, y, r, true); } return; }
+  if (S.tool === 'paint' || S.tool === 'ao') { if (!tc.dragging) { gest = { paint: true, ao: S.tool === 'ao' }; (gest.ao ? aoAt3D : paintAt3D)(x, y, r, true); } return; }
   if (S.tool === 'orbit') return;
   gest = { x, y, t: performance.now(), box: false, shift: e.shiftKey, alt: e.altKey, wasGizmo: tc.dragging };
 });
 dom.addEventListener('pointermove', (e) => {
   if (!gest) return;
   const r = dom.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  if (gest.paint) { paintAt3D(x, y, r, false); return; }
+  if (gest.paint) { (gest.ao ? aoAt3D : paintAt3D)(x, y, r, false); return; }
   if (S.tool === 'select' && !gest.wasGizmo && (gest.box || Math.hypot(x - gest.x, y - gest.y) > 6)) {
     gest.box = true;
     Object.assign(boxEl.style, { display: 'block', left: Math.min(x, gest.x) + 'px', top: Math.min(y, gest.y) + 'px', width: Math.abs(x - gest.x) + 'px', height: Math.abs(y - gest.y) + 'px' });
@@ -889,7 +960,7 @@ function finishPointer(e) {
   pointers.delete(e.pointerId);
   if (!gest) return;
   const g = gest; gest = null; boxEl.style.display = 'none';
-  if (g.paint) { endStroke(); return; }
+  if (g.paint) { g.ao ? endAO() : endStroke(); return; }
   if (e.type === 'pointercancel' || g.wasGizmo || tc.dragging) return;
   const r = dom.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const mode = g.shift ? 'add' : g.alt ? 'sub' : S.mode;
@@ -1133,12 +1204,14 @@ $('rcApply').onclick = () => {
   }
   actx.putImageData(im, 0, 0); syncAtlasView(); scheduleMeasure();
 };
+function resizeAtlas(w, h = w) {
+  const tmp = document.createElement('canvas'); tmp.width = atlas.width; tmp.height = atlas.height; tmp.getContext('2d').drawImage(atlas, 0, 0);
+  atlas.width = w; atlas.height = h; actx.imageSmoothingQuality = 'high'; actx.drawImage(tmp, 0, 0, w, h);
+  markAtlasDirty(); makeTexture(); setAtlasSizeUI(); syncAtlasView(); drawUV(); scheduleMeasure(); cloneSrc = null; updateCloneUI();
+}
 $('atlasSize').onchange = (e) => {
   const s = +e.target.value; if (s === atlas.width && s === atlas.height) return;
-  snapshot();
-  const tmp = document.createElement('canvas'); tmp.width = atlas.width; tmp.height = atlas.height; tmp.getContext('2d').drawImage(atlas, 0, 0);
-  atlas.width = atlas.height = s; actx.imageSmoothingQuality = 'high'; actx.drawImage(tmp, 0, 0, s, s);
-  markAtlasDirty(); makeTexture(); syncAtlasView(); drawUV(); scheduleMeasure(); cloneSrc = null; updateCloneUI();
+  snapshot(); resizeAtlas(s);
 };
 
 // =====================================================================================================================
@@ -1338,6 +1411,298 @@ function uvUp(e) {
 }
 
 // =====================================================================================================================
+// AO: bake + hand paint (COLOR_0 is the vertex AO)
+// =====================================================================================================================
+const A = { mode: 'dark', radius: 0.025, amount: 0.4, view: true };
+[['aoStr', 'aoStrv', ''], ['aoRad', 'aoRadv', '%'], ['aoSmp', 'aoSmpv', ''], ['aoLit', 'aoLitv', ''], ['aoLevel', 'aoLevelv', ''], ['aoBS', 'aoBSv', '']].forEach(([id, v, u]) => $(id).oninput = () => { $(v).textContent = $(id).value + u; if (id === 'aoBS') A.amount = $(id).value / 100; });
+$('aoBR').oninput = () => { $('aoBRv').textContent = $('aoBR').value + ' mm'; A.radius = $('aoBR').value / 1000; };
+$('aoShow').onchange = (e) => { A.view = e.target.checked; if (S.tool === 'ao') { endAOView(); beginAOView(); } };
+$$('#aoModes button').forEach((b) => b.onclick = () => { A.mode = b.dataset.ao; $$('#aoModes button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+let shadeBeforeAO = null;
+function beginAOView() { if (A.view && shadeBeforeAO === null && S.shade !== 'ao') { shadeBeforeAO = S.shade; S.shade = 'ao'; applyShade(); } }
+function endAOView() { if (shadeBeforeAO !== null) { S.shade = shadeBeforeAO; shadeBeforeAO = null; applyShade(); } }
+function colChanged() { geo.attributes.color.needsUpdate = true; }
+$('aoBake').onclick = async () => {
+  if (!nV) return;
+  const only = $('aoSelOnly').checked; if (only && !need()) return;
+  snapshot(); await bakeAO({ samples: +$('aoSmp').value, strength: $('aoStr').value / 100, reach: $('aoRad').value / 100, lit: $('aoLit').value / 100, onlySel: only });
+};
+async function bakeAO({ samples = 48, strength = 0.65, reach = 0.33, lit = 0.2, onlySel = false } = {}) {
+  const b = bounds(), diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+  ray.near = 0; ray.far = Math.max(0.005, diag * reach);
+  const light = new THREE.Vector3(0.4, 1, 0.3).normalize(), cache = new Map(), pv = new THREE.Vector3(), nv = new THREE.Vector3(), d = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(), tt = new THREE.Vector3();
+  let seed = 1234; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const sideWas = mesh.material.side; mesh.material.side = THREE.DoubleSide; mesh.geometry.boundingSphere = null;
+  const ms = mesh.material; mesh.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  try {
+    for (let i = 0; i < nV; i++) {
+      if (onlySel && !sel[gOf[i]]) continue;
+      pv.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); nv.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).normalize();
+      const key = [pv.x, pv.y, pv.z, nv.x, nv.y, nv.z].map((c) => c.toFixed(4)).join(',');
+      let c = cache.get(key);
+      if (c === undefined) {
+        tt.set(0, Math.abs(nv.y) < 0.9 ? 1 : 0, Math.abs(nv.y) < 0.9 ? 0 : 1).normalize(); if (Math.abs(nv.y) >= 0.9) tt.set(1, 0, 0);
+        b1.crossVectors(nv, tt).normalize(); b2.crossVectors(nv, b1);
+        let hits = 0;
+        for (let k = 0; k < samples; k++) {
+          const r1 = rnd(), r2 = rnd(), r = Math.sqrt(r1), phi = 2 * Math.PI * r2;
+          d.copy(b1).multiplyScalar(r * Math.cos(phi)).addScaledVector(b2, r * Math.sin(phi)).addScaledVector(nv, Math.sqrt(1 - r1));
+          ray.set(pv.clone().addScaledVector(nv, 0.002), d);
+          if (ray.intersectObject(mesh, false).length) hits++;
+        }
+        const ao = 1 - hits / samples, kk = 0.55 + 0.45 * Math.max(0, nv.dot(light));
+        c = Math.min(1, ((1 - strength) + strength * ao) * (1 - lit + lit * kk));
+        cache.set(key, c);
+      }
+      COL[i * 3] = COL[i * 3 + 1] = COL[i * 3 + 2] = c;
+      if (i % 60 === 59) { $('msg').textContent = `Baking AO ${Math.round(i / nV * 100)}%`; colChanged(); await new Promise((r) => setTimeout(r)); }
+    }
+  } finally { mesh.material = ms; mesh.material.side = sideWas; ray.far = Infinity; $('msg').textContent = ''; }
+  colChanged(); scheduleMeasure(); scheduleSave();
+}
+$('aoFill').onclick = () => { if (!need()) return; snapshot(); const v = $('aoLevel').value / 100; for (let i = 0; i < nV; i++) if (sel[gOf[i]]) COL[i * 3] = COL[i * 3 + 1] = COL[i * 3 + 2] = v; colChanged(); scheduleSave(); };
+$('aoClear').onclick = () => { snapshot(); COL.fill(1); colChanged(); scheduleSave(); };
+let aoStroke = null;
+function aoAt3D(px, py, r, first) {
+  ray.setFromCamera({ x: px / r.width * 2 - 1, y: -(py / r.height) * 2 + 1 }, camera); ray.far = Infinity;
+  const m = mesh.material.side; mesh.material.side = THREE.FrontSide; const hit = ray.intersectObject(mesh, false)[0]; mesh.material.side = m;
+  if (first) { snapshot(); aoStroke = { last: null }; }
+  if (!hit || !aoStroke) return;
+  const R = A.radius, R2 = R * R, hp = hit.point, st = aoStroke;
+  if (st.last && st.last.distanceTo(hp) < R * 0.25) return;      // dab spacing
+  st.last = hp.clone();
+  const near = []; for (let i = 0; i < nV; i++) { const dx = P[i * 3] - hp.x, dy = P[i * 3 + 1] - hp.y, dz = P[i * 3 + 2] - hp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < R2) { const t = 1 - d2 / R2; near.push([i, t * t]); } }
+  let avg = 0, wsum = 0; if (A.mode === 'smooth') { for (const [i, w] of near) { avg += COL[i * 3] * w; wsum += w; } avg = wsum ? avg / wsum : 1; }
+  for (const [i, w] of near) {
+    let c = COL[i * 3];
+    if (A.mode === 'dark') c -= A.amount * w * 0.25; else if (A.mode === 'light') c += A.amount * w * 0.25;
+    else if (A.mode === 'smooth') c += (avg - c) * Math.min(1, A.amount * w * 1.2); else c += (1 - c) * Math.min(1, A.amount * w * 1.2);
+    c = clamp(c, 0.05, 1); COL[i * 3] = COL[i * 3 + 1] = COL[i * 3 + 2] = c;
+  }
+  colChanged();
+}
+function endAO() { if (!aoStroke) return; aoStroke = null; scheduleSave(); }
+
+// ---- lighting presets
+const LIGHTS = { gallery: [1.6, 0xffffff, 1.4, 0xffffff, [2, 4, 3]], flat: [3.2, 0xffffff, 0, 0xffffff, [2, 4, 3]], warm: [1.3, 0xffe2c0, 1.8, 0xffcf99, [3, 3, 2]], harsh: [0.5, 0xffffff, 3.2, 0xffffff, [4, 1.5, 1]] };
+$$('#lightSel button').forEach((b) => b.onclick = () => {
+  const [hi, hc, si, sc, sp] = LIGHTS[b.dataset.l]; hemi.intensity = hi; hemi.color.setHex(hc); sun.intensity = si; sun.color.setHex(sc); sun.position.set(...sp);
+  $$('#lightSel button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+});
+
+// =====================================================================================================================
+// Build: new props from primitives, extra parts, direction-based face picking, fill-by-image/text
+// =====================================================================================================================
+const B = { img: null };
+const BTYPES = { box: { l: ['Width', 'Height', 'Depth'], d: [10, 10, 10], bulge: 0, seg: 2 }, round: { l: ['Width', 'Height', 'Depth'], d: [10, 10, 10], bulge: 6, seg: 4 },
+  cyl: { l: ['Ø bottom', 'Ø top', 'Height'], d: [8, 8, 12], bulge: 0, seg: 16 }, card: { l: ['Width', 'Height', '—'], d: [10, 15, 1], bulge: 0, seg: 1 } };
+function bTypeUI() {
+  const t = BTYPES[$('bType').value];
+  ['bL1', 'bL2', 'bL3'].forEach((id, i) => $(id).textContent = t.l[i]);
+  ['bA', 'bB', 'bC'].forEach((id, i) => $(id).value = t.d[i]);
+  $('bC').disabled = $('bType').value === 'card';
+  $('bSeg').value = t.seg; $('bBulge').value = t.bulge; $('bBulge').disabled = !(['round'].includes($('bType').value));
+  $('bSegL').textContent = $('bType').value === 'cyl' ? 'sides' : 'cuts per side';
+  $('bAdd').disabled = $('bType').value === 'card';
+}
+$('bType').onchange = bTypeUI; bTypeUI();
+
+/** Free-space finder: occupancy of existing UV triangles. Returns {find(w,h,pad)->{x,y}|null, reserve(x,y,w,h)}. */
+function occupancy() {
+  const W = atlas.width, H = atlas.height, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath();
+  for (let f = 0; f < nF; f++) { const a = IDX[f * 3], b = IDX[f * 3 + 1], cc = IDX[f * 3 + 2]; x.moveTo(UV[a * 2] * W, UV[a * 2 + 1] * H); x.lineTo(UV[b * 2] * W, UV[b * 2 + 1] * H); x.lineTo(UV[cc * 2] * W, UV[cc * 2 + 1] * H); x.closePath(); }
+  x.fill(); x.stroke();
+  const d = x.getImageData(0, 0, W, H).data, occ = new Uint8Array(W * H); for (let i = 0; i < occ.length; i++) occ[i] = d[i * 4 + 3] ? 1 : 0;
+  return {
+    W, H,
+    find(w, h, pad = 2) {
+      const sat = new Int32Array((W + 1) * (H + 1));
+      for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) sat[(y + 1) * (W + 1) + xx + 1] = occ[y * W + xx] + sat[y * (W + 1) + xx + 1] + sat[(y + 1) * (W + 1) + xx] - sat[y * (W + 1) + xx];
+      const bw = w + 2 * pad, bh = h + 2 * pad;
+      for (let y = 0; y + bh <= H; y++) for (let xx = 0; xx + bw <= W; xx++) {
+        const s = sat[(y + bh) * (W + 1) + xx + bw] - sat[y * (W + 1) + xx + bw] - sat[(y + bh) * (W + 1) + xx] + sat[y * (W + 1) + xx];
+        if (!s) return { x: xx + pad, y: y + pad };
+      } return null;
+    },
+    reserve(x0, y0, w, h, pad = 2) { for (let y = Math.max(0, y0 - pad); y < Math.min(H, y0 + h + pad); y++) for (let xx = Math.max(0, x0 - pad); xx < Math.min(W, x0 + w + pad); xx++) occ[y * W + xx] = 1; },
+  };
+}
+/** Allocate rects for items [{key,w,h}] (px) in free atlas space; grows the atlas (to 1024) or shrinks the items if needed. */
+function allocRects(items) {
+  let k = 1;
+  for (let attempt = 0; attempt < 14; attempt++) {
+    const occ = occupancy(), out = {}; let ok = true;
+    for (const it of [...items].sort((a, b) => b.h - a.h)) {
+      const w = Math.max(4, Math.floor(it.w * k)), h = Math.max(4, Math.floor(it.h * k)), pos = occ.find(w, h);
+      if (!pos) { ok = false; break; } occ.reserve(pos.x, pos.y, w, h); out[it.key] = { x: pos.x, y: pos.y, w, h };
+    }
+    if (ok) return out;
+    if (Math.max(atlas.width, atlas.height) < 1024 && attempt < 2) resizeAtlas(atlas.width * 2, atlas.height * 2); else k *= 0.8;
+  }
+  return null;
+}
+/** Shelf layout of items in an empty atlas at the largest uniform scale that fits. */
+function shelfLayout(items, AW, AH, pad = 3) {
+  const arr = items.map((i) => ({ ...i })).sort((a, b) => b.h - a.h), area = arr.reduce((a, i) => a + i.w * i.h, 0);
+  let k = Math.sqrt(0.8 * AW * AH / area);
+  for (let t = 0; t < 120; t++) {
+    let x = pad, y = pad, rowH = 0, ok = true; const out = {};
+    for (const it of arr) {
+      const w = Math.floor(it.w * k), h = Math.floor(it.h * k); if (w < 4 || h < 4 || w + 2 * pad > AW) { ok = false; break; }
+      if (x + w + pad > AW) { x = pad; y += rowH + pad; rowH = 0; } if (y + h + pad > AH) { ok = false; break; }
+      out[it.key] = { x, y, w, h }; x += w + pad; rowH = Math.max(rowH, h);
+    }
+    if (ok) return out; k *= 0.96;
+  } return null;
+}
+
+const FACES = ['px', 'nx', 'py', 'ny', 'pz', 'nz'], FNAMES = { px: 'RIGHT', nx: 'LEFT', py: 'TOP', ny: 'BOTTOM', pz: 'FRONT', nz: 'BACK' };
+function boxItems(W, H, D) { return [{ key: 'pz', w: W, h: H }, { key: 'nz', w: W, h: H }, { key: 'px', w: D, h: H }, { key: 'nx', w: D, h: H }, { key: 'py', w: W, h: D }, { key: 'ny', w: W, h: D }]; }
+const geoArrays = (g) => ({ pos: Float32Array.from(g.attributes.position.array), nor: Float32Array.from(g.attributes.normal.array), uv: Float32Array.from(g.attributes.uv.array), idx: Uint32Array.from(g.index.array) });
+const rectUV = (r, fu, fv) => [(r.x + 0.5 + fu * (r.w - 1)) / atlas.width, (r.y + 0.5 + fv * (r.h - 1)) / atlas.height];
+function makeBox(W, H, D, seg, bulge, rects) {      // same UV conventions as tools/lib.mjs pillowBox
+  const g = new THREE.BoxGeometry(W, H, D, seg, seg, seg), pos = g.attributes.position, uv = g.attributes.uv, order = ['px', 'nx', 'py', 'ny', 'pz', 'nz'], hw = W / 2, hh = H / 2, hd = D / 2;
+  for (let gi = 0; gi < 6; gi++) {
+    const grp = g.groups[gi], key = order[gi], seen = new Set(); for (let k = grp.start; k < grp.start + grp.count; k++) seen.add(g.index.getX(k));
+    for (const i of seen) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); let fu, fv;
+      switch (key) {
+        case 'pz': fu = (x + hw) / W; fv = 1 - (y + hh) / H; break; case 'nz': fu = 1 - (x + hw) / W; fv = 1 - (y + hh) / H; break;
+        case 'px': fu = 1 - (z + hd) / D; fv = 1 - (y + hh) / H; break; case 'nx': fu = (z + hd) / D; fv = 1 - (y + hh) / H; break;
+        case 'py': fu = (x + hw) / W; fv = (z + hd) / D; break; default: fu = (x + hw) / W; fv = 1 - (z + hd) / D;
+      }
+      uv.setXY(i, ...rectUV(rects[key], fu, fv));
+      if (bulge) {
+        const ax = Math.abs(x / hw), ay = Math.abs(y / hh), az = Math.abs(z / hd), sign = key[0] === 'p' ? 1 : -1;
+        if (key[1] === 'z') pos.setZ(i, z + sign * bulge * (1 - ax * ax) * (1 - ay * ay));
+        else if (key[1] === 'x') pos.setX(i, x + sign * bulge * (1 - az * az) * (1 - ay * ay));
+        else pos.setY(i, y + sign * bulge * (1 - ax * ax) * (1 - az * az));
+      }
+    }
+  }
+  g.translate(0, hh, 0); return geoArrays(g);
+}
+function makeCyl(R, Rt, H, segs, rects) {
+  const pts = [new THREE.Vector2(R, 0), new THREE.Vector2(Rt, H)], parts = [];
+  const side = new THREE.LatheGeometry(pts, segs, Math.PI, Math.PI * 2);
+  for (let i = 0; i < side.attributes.uv.count; i++) side.attributes.uv.setXY(i, ...rectUV(rects.side, side.attributes.uv.getX(i), 1 - side.attributes.position.getY(i) / H));
+  parts.push(side);
+  const disc = (r, y, up, rect) => {
+    const c = new THREE.CircleGeometry(r, segs); c.rotateX(up ? -Math.PI / 2 : Math.PI / 2); c.translate(0, y, 0);
+    for (let i = 0; i < c.attributes.uv.count; i++) c.attributes.uv.setXY(i, ...rectUV(rect, (c.attributes.position.getX(i) / r + 1) / 2, (c.attributes.position.getZ(i) / r * (up ? 1 : -1) + 1) / 2));
+    parts.push(c);
+  };
+  disc(R, 0, false, rects.bottom); if (Rt > 0.0005) disc(Rt, H, true, rects.top);
+  return mergeArrays(parts.map(geoArrays));
+}
+function mergeArrays(list) {
+  let vN = 0, iN = 0; list.forEach((a) => { vN += a.pos.length / 3; iN += a.idx.length; });
+  const out = { pos: new Float32Array(vN * 3), nor: new Float32Array(vN * 3), uv: new Float32Array(vN * 2), idx: new Uint32Array(iN) }; let vo = 0, io = 0;
+  for (const a of list) { out.pos.set(a.pos, vo * 3); out.nor.set(a.nor, vo * 3); out.uv.set(a.uv, vo * 2); for (let i = 0; i < a.idx.length; i++) out.idx[io + i] = a.idx[i] + vo; vo += a.pos.length / 3; io += a.idx.length; }
+  return out;
+}
+function readBuild() {
+  const type = $('bType').value, a = (+$('bA').value || 1) / 100, b = (+$('bB').value || 1) / 100, c = (+$('bC').value || 1) / 100;
+  return { type, a, b, c, seg: clamp(Math.round(+$('bSeg').value || 1), 1, 16), bulge: type === 'round' ? (+$('bBulge').value || 0) / 1000 : 0, col: $('bCol').value };
+}
+function itemsFor(q, scale = 1) {
+  if (q.type === 'cyl') { const R = q.a / 2, c = 2 * Math.PI * Math.max(q.a, q.b) / 2; return [{ key: 'side', w: c * scale, h: q.c * scale }, { key: 'top', w: q.b * scale, h: q.b * scale }, { key: 'bottom', w: q.a * scale, h: q.a * scale }]; }
+  if (q.type === 'card') return [{ key: 'pz', w: q.a, h: q.b }];
+  return boxItems(q.a, q.b, q.c).map((i) => ({ ...i, w: i.w * scale, h: i.h * scale }));
+}
+function geometryFor(q, rects) {
+  if (q.type === 'cyl') return makeCyl(q.a / 2, q.b / 2, q.c, q.seg, rects);
+  if (q.type === 'card') {
+    const g = new THREE.PlaneGeometry(q.a, q.b); g.translate(0, q.b / 2, 0);
+    for (let i = 0; i < 4; i++) g.attributes.uv.setXY(i, ...rectUV(rects.pz, g.attributes.uv.getX(i), 1 - g.attributes.uv.getY(i)));
+    return geoArrays(g);
+  }
+  return makeBox(q.a, q.b, q.c, q.seg, q.bulge, rects);
+}
+const shade = (hex, k) => { const [r, g, b] = hex2rgb(hex); const f = (v) => clamp(Math.round(v * k), 0, 255); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+function paintRects(rects, col, label, tint) {
+  const keys = Object.keys(rects);
+  keys.forEach((k, i) => {
+    const r = rects[k], pad = 2; actx.fillStyle = tint ? shade(col, 0.88 + (i % 3) * 0.07) : col;
+    actx.fillRect(r.x - pad, r.y - pad, r.w + 2 * pad, r.h + 2 * pad);        // pad = edge bleed
+    if (label) { actx.fillStyle = 'rgba(0,0,0,.45)'; actx.font = `bold ${Math.max(6, Math.min(r.w, r.h) / 4)}px system-ui, sans-serif`; actx.textAlign = 'center'; actx.textBaseline = 'middle'; actx.fillText(FNAMES[k] || k.toUpperCase(), r.x + r.w / 2, r.y + r.h / 2); }
+  });
+}
+$('bCreate').onclick = async () => {
+  if (nV && undoStack.length && !confirm('Replace the current prop with a new one? Download it first if you want to keep your edits.')) return;
+  const q = readBuild(), AS = +$('bAtlas').value;
+  const lay = shelfLayout(itemsFor(q), AS, AS); if (!lay) return flash('Could not fit the faces in the atlas');
+  resetHistory(); cancelAdjust();
+  alphaMat = q.type === 'card'; matSide = alphaMat ? THREE.DoubleSide : THREE.FrontSide; applyMaterialFlags();
+  atlas.width = atlas.height = AS; actx.clearRect(0, 0, AS, AS);
+  actx.fillStyle = shade(q.col, 0.6); if (!alphaMat) actx.fillRect(0, 0, AS, AS);
+  paintRects(lay, q.col, $('bLabel').checked && q.type !== 'card', true);
+  makeTexture(); setAtlasSizeUI();
+  const a = geometryFor(q, lay); a.col = new Float32Array(a.pos.length).fill(1);
+  assetName = $('bName').value.trim() || 'new-prop'; $('outName').value = assetName;
+  setGeometry(a); recalcNormals(null, S.angle); markAtlasDirty(); syncAtlasView(); drawUV(); frame(); refreshDims();
+  if ($('bAO').checked) await bakeAO();
+  updateHud(); scheduleMeasure(); scheduleSave();
+};
+$('bAdd').onclick = async () => {
+  if (!nV) return flash('Load or create a prop first');
+  const q = readBuild(), dens = (+$('bDens').value || 2) * 100;       // px per metre
+  snapshot();
+  const rects = allocRects(itemsFor(q, dens)); if (!rects) { popUndo(); return flash('No room in the atlas — lower “Detail px”'); }
+  paintRects(rects, q.col, false, true); markAtlasDirty();
+  const a = geometryFor(q, rects), b = bounds(), n = a.pos.length / 3, hh = q.type === 'cyl' ? Math.max(q.a, q.b) / 2 : q.a / 2;
+  let ox = 0, oy = 0; const place = $('bPlace').value;
+  if (place === 'top') oy = b.max[1]; else if (place === 'side') ox = b.max[0] + hh + 0.01;
+  for (let i = 0; i < n; i++) { a.pos[i * 3] += ox; a.pos[i * 3 + 1] += oy; }
+  const vo = nV, fo = nF;
+  const pos = new Float32Array([...P, ...a.pos]), nor = new Float32Array([...N, ...a.nor]), uv = new Float32Array([...UV, ...a.uv]);
+  const col = new Float32Array(pos.length).fill(1); col.set(COL);
+  const idx = new Uint32Array(IDX.length + a.idx.length); idx.set(IDX); for (let i = 0; i < a.idx.length; i++) idx[IDX.length + i] = a.idx[i] + vo;
+  setGeometry({ pos, nor, uv, col, idx });
+  recalcNormals(new Set(Array.from({ length: n }, (_, i) => gOf[vo + i])), S.angle);
+  const nfaces = Array.from({ length: nF - fo }, (_, i) => fo + i);
+  setFaceSelection(nfaces, false);
+  if (S.tool === 'orbit' || S.tool === 'select') setTool('move');
+  syncAtlasView(); drawUV(); updateHud(); scheduleMeasure(); scheduleSave();
+  if ($('bAO').checked) await bakeAO();
+};
+// ---- pick faces by direction
+$$('#bDir button').forEach((b) => b.onclick = () => {
+  const d = b.dataset.d.split(',').map(Number); computeFaceNormals(); const fl = [];
+  for (let f = 0; f < nF; f++) { const x = FN[f * 3], y = FN[f * 3 + 1], z = FN[f * 3 + 2], l = Math.hypot(x, y, z) || 1; if ((x * d[0] + y * d[1] + z * d[2]) / l > 0.82) fl.push(f); }
+  if (!fl.length) return flash('No faces look that way');
+  setFaceSelection(fl, false);
+});
+// ---- fill selected faces
+function paintFaces(draw) {
+  const faces = targetFaces(); if (!faces.length) return flash('Select faces first (e.g. “Pick faces by direction”)');
+  snapshot(); const r = uvBounds(faces);
+  actx.save(); actx.beginPath();
+  for (const f of faces) {
+    const t = [0, 1, 2].map((k) => { const i = IDX[f * 3 + k]; return [UV[i * 2] * atlas.width, UV[i * 2 + 1] * atlas.height]; });
+    const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3;
+    t.forEach(([x, y], k) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, X = x + dx / l * 1.2, Y = y + dy / l * 1.2; k ? actx.lineTo(X, Y) : actx.moveTo(X, Y); }); actx.closePath();
+  }
+  actx.clip(); draw(actx, r); actx.restore(); markAtlasDirty(); syncAtlasView(); scheduleMeasure(); scheduleSave();
+}
+$('fFill').onclick = () => paintFaces((c, r) => { c.fillStyle = $('fCol').value; c.fillRect(r.x0 - 2, r.y0 - 2, r.x1 - r.x0 + 4, r.y1 - r.y0 + 4); });
+$('fPick').onclick = () => $('fFile').click();
+$('fFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { B.img = await createImageBitmap(f); $('fName').textContent = `${f.name} (${B.img.width}×${B.img.height})`; $('fApply').disabled = false; } catch { flash('Could not read that image'); } e.target.value = ''; };
+$('fApply').onclick = () => B.img && paintFaces((c, r) => {
+  const w = r.x1 - r.x0, h = r.y1 - r.y0, rot = +$('fRot').value, sw = rot % 180 ? h : w, sh = rot % 180 ? w : h, im = B.img, fit = $('fFit').value;
+  let dw = sw, dh = sh; if (fit !== 'stretch') { const k = (fit === 'cover' ? Math.max : Math.min)(sw / im.width, sh / im.height); dw = im.width * k; dh = im.height * k; }
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.translate(r.x0 + w / 2, r.y0 + h / 2); c.rotate(rot * Math.PI / 180); if ($('fFlip').checked) c.scale(-1, 1); c.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+});
+$('fTSize').oninput = () => { $('fTSizev').textContent = $('fTSize').value + '%'; };
+$('fStamp').onclick = () => paintFaces((c, r) => {
+  const w = r.x1 - r.x0, h = r.y1 - r.y0, txt = $('fText').value || ' '; let fs = Math.min(w, h) * $('fTSize').value / 100;
+  c.font = `bold ${fs}px system-ui, sans-serif`; const mw = c.measureText(txt).width; if (mw > w * 0.94) fs *= w * 0.94 / mw;
+  c.font = `bold ${fs}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = $('fTCol').value; c.fillText(txt, r.x0 + w / 2, r.y0 + h / 2);
+});
+
+// =====================================================================================================================
 // view
 // =====================================================================================================================
 function applyShade() {
@@ -1486,7 +1851,7 @@ addEventListener('keydown', (e) => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && k === 'y') { e.preventDefault(); redo(); }
   else if (mod) return;
-  else if (k >= '1' && k <= '6') setTool(['orbit', 'select', 'move', 'rotate', 'scale', 'paint'][+k - 1]);
+  else if (k >= '1' && k <= '7') setTool(['orbit', 'select', 'move', 'rotate', 'scale', 'paint', 'ao'][+k - 1]);
   else if (k === 'f') frame();
   else if (k === 'a') { e.altKey ? sel.fill(0) : sel.fill(1); selChanged(); }
   else if (k === 'i') { for (let g = 0; g < G; g++) sel[g] ^= 1; selChanged(); }
@@ -1501,7 +1866,8 @@ try {
   $('assetSel').innerHTML = manifest.map((m, i) => `<option value="${i}">${m.name}</option>`).join('');
 } catch { $('msg').textContent = 'Could not load assets/manifest.json — use Open .glb…'; }
 const qi = parseInt(new URLSearchParams(location.search).get('i') ?? '0', 10) || 0;
-if (manifest[qi]) { $('assetSel').value = String(qi); await loadURL('assets/' + manifest[qi].file, manifest[qi].file.replace(/\.glb$/i, '')); }
+if (new URLSearchParams(location.search).has('restore')) await restore();
+else if (manifest[qi]) { $('assetSel').value = String(qi); await loadURL('assets/' + manifest[qi].file, manifest[qi].file.replace(/\.glb$/i, '')); }
 window.editor = { S, get sel() { return sel; }, get G() { return G; }, get nF() { return nF; }, get nV() { return nV; }, get P() { return P; }, setTool, applySel, selChanged, undo, redo,
   get undoDepth() { return undoStack.length; }, buildGLB, atlas, camera, controls, mesh, loadBuffer };
 </script>

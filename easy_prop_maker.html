@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Easy Prop Maker</title>
+<style>
+  :root { --bg:#14161a; --panel:#1e2126; --panel2:#262a31; --line:#343941; --fg:#e8eaed; --dim:#9aa0a6; --accent:#6ea8fe; --good:#6fcf97; --warn:#f2b54a; --bad:#ef6b6b; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif; }
+  body { min-height:100dvh; }
+  button, select, input { font:inherit; color:var(--fg); }
+  button { background:#2b2f36; border:1px solid #3a3f47; border-radius:10px; padding:9px 14px; min-height:42px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:#667; }
+  button.primary { background:var(--accent); color:#0b1220; border-color:var(--accent); font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  select, input[type=text], input[type=number] { background:#14161a; border:1px solid #3a3f47; border-radius:8px; padding:7px 9px; min-height:38px; min-width:0; }
+  input[type=range] { width:100%; accent-color:var(--accent); min-height:28px; }
+  input[type=color] { width:44px; height:36px; padding:0; border:1px solid #3a3f47; border-radius:8px; background:none; }
+  a { color:var(--accent); }
+  header { position:sticky; top:0; z-index:10; background:var(--bg); border-bottom:1px solid var(--line); padding:calc(8px + env(safe-area-inset-top)) 14px 8px; display:flex; gap:10px; align-items:center; }
+  header h1 { margin:0; font-size:16px; white-space:nowrap; }
+  #steps { display:flex; gap:6px; flex:1; overflow-x:auto; scrollbar-width:none; }
+  #steps::-webkit-scrollbar { display:none; }
+  #steps button { flex:none; min-height:32px; padding:3px 11px; border-radius:999px; font-size:13px; color:var(--dim); }
+  #steps button[aria-current="true"] { background:var(--accent); color:#0b1220; border-color:var(--accent); font-weight:600; }
+  #steps button:disabled { opacity:.35; }
+  main { max-width:1100px; margin:0 auto; padding:16px 14px 90px; }
+  section { display:none; } section.on { display:block; }
+  h2 { margin:6px 0 4px; font-size:22px; } .lead { color:var(--dim); margin:0 0 14px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px; text-align:center; }
+  .card.pick { cursor:pointer; } .card.pick:hover { border-color:var(--accent); }
+  .card img { width:100%; aspect-ratio:1; object-fit:contain; background:#14161a; border-radius:10px; display:block; }
+  .card b { display:block; margin-top:6px; } .card span { color:var(--dim); font-size:12.5px; display:block; line-height:1.3; }
+  .card.soon { opacity:.5; } .card.soon b::after { content:" · soon"; color:var(--warn); font-weight:400; font-size:12px; }
+  h3 { margin:20px 0 6px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:7px 0; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:10px 0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; } @media (max-width:760px) { .two { grid-template-columns:1fr; } }
+  #tmplPrev { width:100%; max-width:520px; border-radius:10px; border:1px solid var(--line); background:#fff; display:block; }
+  ol.how { padding-left:20px; margin:6px 0; } ol.how li { margin:4px 0; }
+  .drop { border:2px dashed #4a505a; border-radius:14px; padding:26px 14px; text-align:center; color:var(--dim); cursor:pointer; }
+  .drop.over { border-color:var(--accent); color:var(--fg); background:rgba(110,168,254,.08); }
+  .slots { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:12px; }
+  .slot { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; }
+  .slot canvas { width:100%; height:90px; object-fit:contain; background:repeating-conic-gradient(#2a2d33 0 25%, #1a1c20 0 50%) 0 0/14px 14px; border-radius:8px; display:block; }
+  .slot .tag { font-size:12px; color:var(--dim); } .slot .name { font-weight:600; }
+  .slot .adj { display:none; margin-top:6px; } .slot.open .adj { display:block; }
+  .slot .adj label { font-size:12px; color:var(--dim); display:block; margin-top:4px; }
+  .hint { color:var(--dim); font-size:12.5px; } .warn { color:var(--warn); } .bad { color:var(--bad); } .good { color:var(--good); }
+  code { font:12.5px ui-monospace, monospace; background:rgba(127,127,127,.18); padding:1px 5px; border-radius:4px; }
+  /* tweak step */
+  #tweak { display:grid; grid-template-columns:minmax(0, 1fr) 380px; gap:16px; align-items:start; }
+  #stage { position:sticky; top:62px; }
+  #view { width:100%; aspect-ratio:1 / 1; max-height:max(260px, calc(100dvh - 360px)); border-radius:14px; background:#1a1d22; overflow:hidden; touch-action:none; }
+  #view canvas { width:100%; height:100%; display:block; }
+  #stats { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; }
+  #bar { flex:1; min-width:120px; height:10px; background:#2b2f36; border-radius:6px; overflow:hidden; } #barFill { height:100%; width:0; background:var(--good); transition:width .2s; }
+  #atlasPrev { width:140px; image-rendering:pixelated; border-radius:8px; border:1px solid var(--line); background:#222; }
+  @media (max-width:900px) { #tweak { grid-template-columns:1fr; } #stage { top:54px; z-index:5; background:var(--bg); padding-bottom:4px; } #view { aspect-ratio:4/3; max-height:42dvh; } }
+  details.grp { background:var(--panel); border:1px solid var(--line); border-radius:12px; margin:8px 0; }
+  details.grp > summary { cursor:pointer; padding:11px 14px; font-weight:600; list-style:none; } details.grp > summary::-webkit-details-marker { display:none; }
+  details.grp > summary::after { content:"▾"; float:right; color:var(--dim); } details.grp:not([open]) > summary::after { content:"▸"; }
+  details.grp .in { padding:0 14px 12px; }
+  .ctl { display:grid; grid-template-columns:96px 1fr 58px; gap:8px; align-items:center; margin:3px 0; }
+  .ctl label { color:var(--dim); font-size:13.5px; } .ctl .v { text-align:right; color:var(--dim); font:12px ui-monospace, monospace; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; } .seg button { flex:1; min-width:64px; padding:6px 8px; min-height:38px; }
+  .seg button[aria-pressed="true"] { background:var(--accent); color:#0b1220; border-color:var(--accent); font-weight:600; }
+  .foot { position:fixed; left:0; right:0; bottom:0; background:rgba(20,22,26,.95); border-top:1px solid var(--line); padding:10px 14px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:10px; justify-content:space-between; z-index:9; }
+  #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:#000c; padding:8px 14px; border-radius:10px; z-index:20; display:none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>Easy Prop Maker</h1>
+  <div id="steps">
+    <button data-s="1" aria-current="true">1 · Pick</button><button data-s="2">2 · Template</button><button data-s="3">3 · Your art</button>
+    <button data-s="4">4 · Tweak</button><button data-s="5">5 · Export</button>
+  </div>
+</header>
+<main>
+  <!-- STEP 1 -->
+  <section id="s1" class="on">
+    <h2>What kind of prop are you making?</h2>
+    <p class="lead">Pick the closest match. You can change the size and shape later.</p>
+    <div class="cards" id="cards"></div>
+    <div class="row" style="margin-top:18px"><button id="openProj">Open a saved project…</button><input type="file" id="projFile" accept=".json" hidden>
+      <span class="hint">Or <a href="editor.html">use the full editor</a> to edit an existing .glb.</span></div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section id="s2">
+    <h2>Get your template</h2>
+    <p class="lead">This 1024×1024 sheet shows exactly where each piece of artwork goes. Give it to your image generator (or paint on it), then come back with the finished art.</p>
+    <div class="two">
+      <div><canvas id="tmplPrev" width="1024" height="1024"></canvas></div>
+      <div>
+        <div class="box"><b id="tmplTitle"></b>
+          <div class="hint" id="tmplInfo"></div></div>
+        <div class="row"><button class="primary" id="dlTmpl">Download template (with guides)</button></div>
+        <div class="row"><button id="dlTmplBlank">Download blank layout (no text)</button></div>
+        <h3>How to use it</h3>
+        <ol class="how">
+          <li>Download the template. The coloured boxes are the pieces: <b>front label</b>, optional <b>back label</b>, <b>lid top</b> and two optional <b>decal</b> spots.</li>
+          <li>Ask your image tool to <b>redraw the whole sheet</b> with real artwork in each box, keeping the boxes in the same places. Or draw each piece separately — step 3 lets you upload pieces one by one.</li>
+          <li>Extend colours <b>all the way to the box edge</b>; keep important text inside the dashed line.</li>
+          <li>No transparent corners needed, except on decals (see step 3).</li>
+        </ol>
+        <h3>Prompt helper</h3>
+        <div class="row"><input type="text" id="what" placeholder="What is it? e.g. hoisin sauce jar" style="flex:1"></div>
+        <textarea id="prompt" readonly rows="5" style="width:100%;background:#14161a;color:var(--fg);border:1px solid #3a3f47;border-radius:8px;padding:8px"></textarea>
+        <div class="row"><button id="copyPrompt">Copy prompt</button><span class="hint">Attach the template image when you paste it.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section id="s3">
+    <h2>Add your art</h2>
+    <p class="lead">Drop the finished sheet, or add pieces one at a time. Anything you skip gets a plain placeholder — you can come back any time.</p>
+    <div class="drop" id="drop"><b>Drop your finished 1024×1024 sheet here</b><br><span>or click to choose a file</span><input type="file" id="sheetFile" accept="image/*" hidden></div>
+    <div class="row"><button id="placeholder">Skip — use placeholder art</button><span class="hint">A photo that isn't square goes into the front label.</span></div>
+    <h3>Pieces</h3>
+    <div class="slots" id="slots"></div>
+    <div class="hint" id="alphaNote"></div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section id="s4">
+    <div id="tweak">
+      <div id="stage">
+        <div id="view"></div>
+        <div id="stats"><div id="bar"><div id="barFill"></div></div><span id="sizeTxt" class="hint"></span></div>
+        <div class="row"><span class="hint" id="triTxt"></span><span style="flex:1"></span><canvas id="atlasPrev" width="256" height="256" title="What the game actually gets"></canvas></div>
+        <div class="row"><button id="spin" aria-pressed="true">Auto-spin</button><button id="viewBg">Background</button></div>
+      </div>
+      <div id="controls"></div>
+    </div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section id="s5">
+    <h2>Export</h2>
+    <p class="lead">Happy with it? Name it and download.</p>
+    <div class="box">
+      <div class="row"><label>File name</label><input type="text" id="outName" value="my-prop" style="flex:1"></div>
+      <div class="row"><button class="primary" id="dlGlb">Download .glb</button><button id="dlProj">Save project (.json)</button><button id="toEditor">Fine-tune in the full editor →</button></div>
+      <div id="budget" style="margin-top:8px"></div>
+    </div>
+    <h3>Add it to the gallery</h3>
+    <ol class="how">
+      <li>Put the <code>.glb</code> in <code>assets/</code>.</li>
+      <li>Add a line to <code>assets/manifest.json</code>: <code id="manifestLine"></code></li>
+      <li>Optional, to shrink further: <code>node tools/optimize.mjs your.glb assets/name.glb</code></li>
+    </ol>
+    <p class="hint">“Save project” keeps your settings and artwork so you can reopen and keep tweaking later.</p>
+  </section>
+</main>
+<div class="foot"><button id="back">← Back</button><button class="primary" id="next">Next →</button></div>
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgb2hex = (r, g, b) => '#' + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+const shade = (hex, k) => { const [r, g, b] = hex2rgb(hex); return rgb2hex(r * k, g * k, b * k); };
+const mix = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return rgb2hex(lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t)); };
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = 'none'; }, 2200); }
+
+// =====================================================================================================================
+// presets (all lengths in metres)
+// =====================================================================================================================
+const PRESETS = {
+  jar: { name: 'Jar', desc: 'Wide mouth, screw lid. Jam, sauce, pickles.',
+    shape: { bodyH: 0.085, R: 0.04, shoulderH: 0.012, neckR: 0.034, neckH: 0.008, round: 0.006, taper: 0, seg: 16 },
+    lid: { on: true, style: 'flat', R: 0.0365, H: 0.016, colour: '#c9a227', auto: true },
+    mat: { type: 'glass', colour: '#cfe6dc', shine: 0.6, liquid: true, liquidColour: '#7a3b1d', level: 0.86 },
+    label: { H: 0.055, y: 0.5, arcDeg: 230, back: false } },
+  bottle: { name: 'Bottle', desc: 'Round shoulder, narrow neck. Soy sauce, oil, drinks.',
+    shape: { bodyH: 0.12, R: 0.032, shoulderH: 0.045, neckR: 0.0115, neckH: 0.03, round: 0.005, taper: 0, seg: 16 },
+    lid: { on: true, style: 'flat', R: 0.0135, H: 0.012, colour: '#b7312c', auto: true },
+    mat: { type: 'glass', colour: '#6a3d1a', shine: 0.6, liquid: false, liquidColour: '#3b1d0a', level: 0.85 },
+    label: { H: 0.07, y: 0.45, arcDeg: 170, back: false } },
+  can: { name: 'Can', desc: 'Straight metal can. Soup, beans, soda.',
+    shape: { bodyH: 0.105, R: 0.033, shoulderH: 0.005, neckR: 0.03, neckH: 0.003, round: 0.002, taper: 0, seg: 16 },
+    lid: { on: true, style: 'flat', R: 0.0305, H: 0.003, colour: '#b9bec7', auto: false },
+    mat: { type: 'metal', colour: '#c9ced6', shine: 0.6, liquid: false, liquidColour: '#7a3b1d', level: 0.8 },
+    label: { H: 0.092, y: 0.5, arcDeg: 340, back: false } },
+  wine: { name: 'Tall bottle', desc: 'Long neck. Wine, vinegar, sake.',
+    shape: { bodyH: 0.19, R: 0.0375, shoulderH: 0.06, neckR: 0.014, neckH: 0.06, round: 0.006, taper: 0, seg: 16 },
+    lid: { on: true, style: 'cork', R: 0.0145, H: 0.03, colour: '#c9a07a', auto: false },
+    mat: { type: 'glass', colour: '#2f5a33', shine: 0.6, liquid: false, liquidColour: '#5a1f2a', level: 0.85 },
+    label: { H: 0.095, y: 0.45, arcDeg: 165, back: false } },
+};
+const SOON = [['carton', 'Carton / box', 'Milk, juice, cereal, boxes.'], ['produce', 'Fruit & veg', 'Round or long. Mango, eggplant, apples.'],
+  ['plate', 'Plate / bowl', 'Round dishes.'], ['pot', 'Pot / pan', 'Body plus handle.'], ['square', 'Square bottle', 'Square body, round lid. Spices, 1 L bottles.']];
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const SLOTS = { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } };
+
+const st = { step: 1, key: null, p: null, slots: {}, tmplAspect: 2, layout: null, spin: true, bg: false, aoCol: null, aoSig: '' };
+const newSlot = () => ({ img: null, fit: 'cover', zoom: 1, ox: 0, oy: 0, rot: 0, mirror: false, alpha: false });
+
+// =====================================================================================================================
+// atlas layout: computed at 1024 from the preset's default dimensions, scaled for smaller outputs
+// =====================================================================================================================
+function shelfLayout(items, AW, AH, pad) {
+  const arr = items.map((i) => ({ ...i })).sort((a, b) => b.h - a.h), area = arr.reduce((a, i) => a + i.w * i.h, 0);
+  let k = Math.sqrt(0.82 * AW * AH / area);
+  for (let t = 0; t < 200; t++) {
+    let x = pad, y = pad, rowH = 0, ok = true; const out = {};
+    for (const it of arr) {
+      const w = Math.floor(it.w * k), h = Math.floor(it.h * k); if (w < 8 || h < 4 || w + 2 * pad > AW) { ok = false; break; }
+      if (x + w + pad > AW) { x = pad; y += rowH + pad; rowH = 0; } if (y + h + pad > AH) { ok = false; break; }
+      out[it.key] = { x, y, w, h }; x += w + pad; rowH = Math.max(rowH, h);
+    }
+    if (ok) return out; k *= 0.97;
+  } return null;
+}
+function templateLayout(key) {
+  const d = PRESETS[key], arc = d.label.arcDeg * Math.PI / 180, lw = d.shape.R * 100 * arc, lh = d.label.H * 100;
+  st.tmplAspect = lw / lh;
+  const items = [{ key: 'front', w: lw, h: lh }, { key: 'back', w: lw, h: lh }, { key: 'lid', w: Math.max(3, d.lid.R * 200), h: Math.max(3, d.lid.R * 200) },
+    { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: 14, h: 5 }, { key: 'lidSide', w: 10, h: 2 }, { key: 'plain', w: 2, h: 2 }];
+  return shelfLayout(items, 1024, 1024, 6);
+}
+const rectAt = (name, S) => { const r = st.layout[name], f = S / 1024; return { x: Math.round(r.x * f), y: Math.round(r.y * f), w: Math.max(2, Math.round(r.w * f)), h: Math.max(2, Math.round(r.h * f)) }; };
+
+// =====================================================================================================================
+// geometry
+// =====================================================================================================================
+function profileFor(sh, extraYs) {
+  const pts = [], R0 = sh.R * (1 - sh.taper), rd = Math.min(sh.round, R0 * 0.6);
+  pts.push({ r: Math.max(0.003, R0 - rd), y: 0 }, { r: R0, y: rd * 0.7 }, { r: sh.R, y: sh.bodyH });
+  for (let i = 1; i <= 4; i++) { const f = (i / 4) * Math.PI / 2; pts.push({ r: sh.neckR + (sh.R - sh.neckR) * Math.cos(f), y: sh.bodyH + sh.shoulderH * Math.sin(f) }); }
+  const topY = sh.bodyH + sh.shoulderH; pts.push({ r: sh.neckR, y: topY + sh.neckH });
+  for (const y of extraYs) insertY(pts, y);
+  return pts;
+}
+function insertY(pts, y) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (Math.abs(y - a.y) < 1e-5 || Math.abs(y - b.y) < 1e-5) return;
+    if (y > a.y && y < b.y) { const t = (y - a.y) / (b.y - a.y); pts.splice(i + 1, 0, { r: lerp(a.r, b.r, t), y }); return; }
+  }
+}
+function profileNormals(pts) {
+  return pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let dr = b.r - a.r, dy = b.y - a.y; const l = Math.hypot(dr, dy) || 1; return { r: dy / l, y: -dr / l }; });
+}
+function radiusAt(pts, y) { for (let i = 0; i < pts.length - 1; i++) if (y <= pts[i + 1].y + 1e-9) { const t = clamp((y - pts[i].y) / ((pts[i + 1].y - pts[i].y) || 1), 0, 1); return lerp(pts[i].r, pts[i + 1].r, t); } return pts[pts.length - 1].r; }
+function normalAt(pts, nrm, y) { for (let i = 0; i < pts.length - 1; i++) if (y <= pts[i + 1].y + 1e-9) { const t = clamp((y - pts[i].y) / ((pts[i + 1].y - pts[i].y) || 1), 0, 1); return { r: lerp(nrm[i].r, nrm[i + 1].r, t), y: lerp(nrm[i].y, nrm[i + 1].y, t) }; } return nrm[nrm.length - 1]; }
+
+/** Everything the label needs to know, with limits applied (label keeps the art's aspect ratio). */
+function labelInfo(p) {
+  const sh = p.shape, asp = st.tmplAspect, back = p.label.back || !!st.slots.back.img;
+  const arcMax = back ? Math.PI * 0.94 : Math.PI * 1.94;
+  let H = Math.min(p.label.H, sh.bodyH * 0.96, arcMax * sh.R / asp), limited = H < p.label.H - 1e-6;
+  const arc = asp * H / sh.R, y0 = lerp(0.008, sh.bodyH - H - 0.002, p.label.y), y1 = y0 + H;
+  return { H, arc, y0: Math.max(0.004, y0), y1: Math.max(0.004, y0) + H, back, limited };
+}
+
+class Mesher {
+  constructor() { this.pos = []; this.nor = []; this.uv = []; this.idx = []; this.cache = new Map(); }
+  vert(key, p, n, uv) { let i = this.cache.get(key); if (i === undefined) { i = this.pos.length / 3; this.pos.push(...p); this.nor.push(...n); this.uv.push(...uv); this.cache.set(key, i); } return i; }
+  tri(a, b, c) { this.idx.push(a, b, c); }
+}
+/** Lathe with per-quad regions. regionOf(thetaMid, yMid) -> id; uvOf(id, theta, y) -> [u,v] in atlas uv. */
+function addLathe(M, tag, pts, breaks, regionOf, uvOf, y0 = 0) {
+  const nrm = profileNormals(pts);
+  for (let k = 0; k < breaks.length - 1; k++) for (let j = 0; j < pts.length - 1; j++) {
+    const th0 = breaks[k], th1 = breaks[k + 1], reg = regionOf((th0 + th1) / 2, (pts[j].y + pts[j + 1].y) / 2);
+    const V = (jj, th, kk) => { const p = pts[jj], n = nrm[jj], s = Math.sin(th), c = Math.cos(th); return M.vert(`${tag}|${jj}|${kk}|${reg}`, [p.r * s, p.y + y0, p.r * c], [n.r * s, n.y, n.r * c], uvOf(reg, th, p.y)); };
+    const a = V(j, th0, k), b = V(j + 1, th0, k), c = V(j, th1, k + 1), d = V(j + 1, th1, k + 1);
+    M.tri(a, c, b); M.tri(c, d, b);
+  }
+}
+function addDisc(M, tag, r, y, up, segs, uvOf) {
+  const cI = M.vert(`${tag}|c`, [0, y, 0], [0, up ? 1 : -1, 0], uvOf(0, 0)), ring = [];
+  for (let k = 0; k <= segs; k++) { const th = (k / segs) * Math.PI * 2, x = r * Math.sin(th), z = r * Math.cos(th); ring.push(M.vert(`${tag}|${k}`, [x, y, z], [0, up ? 1 : -1, 0], uvOf(x / r, z / r))); }
+  for (let k = 0; k < segs; k++) up ? M.tri(cI, ring[k], ring[k + 1]) : M.tri(cI, ring[k + 1], ring[k]);
+}
+function breakAngles(seg, extra) {
+  const base = []; for (let k = 0; k <= seg; k++) base.push(-Math.PI + (k / seg) * Math.PI * 2);
+  const eps = (Math.PI * 2 / seg) * 0.3, out = [...base];
+  for (const a of extra) { if (a <= -Math.PI + 1e-6 || a >= Math.PI - 1e-6) continue; const near = out.findIndex((b) => Math.abs(b - a) < eps); if (near >= 0 && near !== 0 && near !== out.length - 1) out[near] = a; else if (near < 0) out.push(a); }
+  return out.sort((a, b) => a - b);
+}
+function lidProfile(lid) {
+  const R = lid.R, H = lid.H;
+  if (lid.style === 'dome') return [{ r: R, y: 0 }, { r: R, y: H * 0.55 }, { r: R * 0.9, y: H * 0.82 }, { r: R * 0.62, y: H * 0.96 }, { r: R * 0.45, y: H }];
+  if (lid.style === 'cork') return [{ r: R * 0.92, y: 0 }, { r: R, y: H * 0.1 }, { r: R, y: H * 0.88 }, { r: R * 0.9, y: H }];
+  return [{ r: R, y: 0 }, { r: R, y: H * 0.86 }, { r: R * 0.93, y: H }];
+}
+function buildGeometry(p, S) {
+  const sh = p.shape, li = labelInfo(p), M = new Mesher();
+  const tops = sh.bodyH + sh.shoulderH + sh.neckH, pts = profileFor(sh, [li.y0, li.y1]), nrm = profileNormals(pts);
+  const ruv = (name) => { const r = rectAt(name, S); return (fu, fv) => [(r.x + 0.5 + clamp(fu, 0, 1) * (r.w - 1)) / S, (r.y + 0.5 + clamp(fv, 0, 1) * (r.h - 1)) / S]; };
+  const uF = ruv('front'), uB = ruv('back'), uS = ruv('strip'), uL = ruv('lid'), uLS = ruv('lidSide'), uP = ruv('plain');
+  const a = li.arc, ab = li.arc;
+  const extra = [-a / 2, a / 2]; if (li.back) extra.push(Math.PI - ab / 2, -(Math.PI - ab / 2));
+  const breaks = breakAngles(sh.seg, extra);
+  addLathe(M, 'body', pts, breaks, (m, y) => {
+    if (y > li.y0 && y < li.y1) { if (Math.abs(m) < a / 2) return 'F'; if (li.back && Math.abs(m) > Math.PI - ab / 2) return 'B'; } return 'S';
+  }, (reg, th, y) => {
+    if (reg === 'F') return uF((th + a / 2) / a, (li.y1 - y) / li.H);
+    if (reg === 'B') { const d = th > 0 ? th - Math.PI : th + Math.PI; return uB(0.5 + d / ab, (li.y1 - y) / li.H); }
+    return uS((th + Math.PI) / (Math.PI * 2), 1 - y / tops);
+  });
+  addDisc(M, 'bottom', pts[0].r, 0, false, sh.seg, () => uP(0.5, 0.5));
+  if (!p.lid.on) addDisc(M, 'mouth', sh.neckR, tops, true, sh.seg, () => uP(0.5, 0.5));
+  else {
+    const lp = lidProfile(p.lid), lb = breakAngles(sh.seg, []), ly = tops - 0.003;
+    addLathe(M, 'lid', lp, lb, () => 'L', (reg, th, y) => uLS((th + Math.PI) / (Math.PI * 2), 1 - y / p.lid.H), ly);
+    addDisc(M, 'lidtop', lp[lp.length - 1].r, ly + p.lid.H, true, sh.seg, (x, z) => uL((x + 1) / 2, (z + 1) / 2));
+  }
+  // decals: curved patches stuck on the body
+  for (const [k, tile, key] of [['A', 'decA', 'decA'], ['B', 'decB', 'decB']]) {
+    const d = p.decal[k]; if (!d.on) continue;
+    const uD = ruv(tile), r0 = pts[0].y, yc = lerp(0.01, tops * 0.97, d.y), cols = Math.max(2, Math.ceil(d.w / (Math.max(0.01, radiusAt(pts, yc)) * Math.PI * 2 / sh.seg))), rows = 3;
+    const thc = d.angle * Math.PI / 180, arcA = d.w / Math.max(0.01, radiusAt(pts, yc)), tag = 'dec' + k;
+    for (let rj = 0; rj < rows; rj++) for (let ci = 0; ci < cols; ci++) {
+      const V = (jj, cc) => {
+        const th = thc - arcA / 2 + arcA * cc / cols, y = clamp(yc + d.h / 2 - d.h * jj / rows, 0.002, tops), r = radiusAt(pts, y), n = normalAt(pts, nrm, y), s = Math.sin(th), c = Math.cos(th), off = 0.0009;
+        return M.vert(`${tag}|${jj}|${cc}`, [(r + off * n.r) * s, y + off * n.y, (r + off * n.r) * c], [n.r * s, n.y, n.r * c], uD(cc / cols, jj / rows));
+      };
+      const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1); M.tri(a1, c1, b1); M.tri(c1, d1, b1);
+    }
+  }
+  return { pos: Float32Array.from(M.pos), nor: Float32Array.from(M.nor), uv: Float32Array.from(M.uv), idx: Uint32Array.from(M.idx), col: new Float32Array(M.pos.length).fill(1), tops, li, pts };
+}
+
+// =====================================================================================================================
+// atlas painting (generated tiles + your art)
+// =====================================================================================================================
+function lidColour(p) { if (p.lid.auto && st.slots.lid.img) return avgColour(st.slots.lid); return p.lid.colour; }
+function avgColour(slot) {
+  const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.drawImage(slot.img, 0, 0, 8, 8);
+  const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+  return n ? rgb2hex(r / n, g / n, b / n) : '#999999';
+}
+function paintStrip(x, r, p, tops) {
+  const m = p.mat, im = x.createImageData(r.w, r.h), d = im.data, base = hex2rgb(m.colour), liq = hex2rgb(m.liquidColour), shine = m.shine;
+  const liqOn = m.type === 'glass' && m.liquid, levelV = 1 - m.level;      // v below this is liquid
+  for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) {
+    const u = (i + 0.5) / r.w, v = (j + 0.5) / r.h, th = (u - 0.5) * Math.PI * 2; let c = base.slice(), k = 1, hl = 0;
+    const inLiq = liqOn && v > levelV;
+    if (m.type === 'glass') {
+      c = inLiq ? liq.map((q) => q * (0.9 - 0.2 * (v - levelV))) : base.map((q) => lerp(q, 255, 0.28));
+      hl = (Math.exp(-(((th + 0.75) / 0.13) ** 2)) * 0.55 + Math.exp(-(((th - 0.95) / 0.06) ** 2)) * 0.3) * shine;
+      if (liqOn && Math.abs(v - levelV) < 1.2 / r.h) c = c.map((q) => lerp(q, 255, 0.45));
+    } else if (m.type === 'plastic') { hl = Math.exp(-(((th + 0.6) / 0.38) ** 2)) * 0.4 * shine; k = 0.92 + 0.08 * (1 - v); }
+    else if (m.type === 'metal') { const b = 0.5 + 0.5 * Math.sin(th * 3 + 0.8); k = 0.62 + 0.55 * b * b + 0.12 * Math.sin(th * 9); hl = Math.exp(-(((th + 0.7) / 0.1) ** 2)) * 0.35 * shine; }
+    else if (m.type === 'ceramic') { hl = (Math.exp(-(((th + 0.65) / 0.07) ** 2)) * 0.7 + Math.exp(-(((th + 0.65) / 0.3) ** 2)) * 0.15) * shine; k = 0.95 + 0.05 * (1 - v); }
+    else { k = 0.94 + 0.08 * Math.cos(th + 0.6); }
+    const edge = Math.min(v, 1 - v) < 0.035 ? 0.82 : 1;     // darker rim at the very top/bottom
+    const o = (j * r.w + i) * 4; for (let q = 0; q < 3; q++) d[o + q] = clamp(lerp(c[q] * k * edge, 255, hl), 0, 255); d[o + 3] = 255;
+  }
+  x.putImageData(im, r.x, r.y);
+}
+function paintLidSide(x, r, p) {
+  const c = lidColour(p), cork = p.lid.style === 'cork', im = x.createImageData(r.w, r.h), d = im.data, base = hex2rgb(c); let seed = 7;
+  for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) {
+    const u = (i + 0.5) / r.w, v = (j + 0.5) / r.h, th = (u - 0.5) * Math.PI * 2; let k = 0.85 + 0.25 * Math.exp(-(((th + 0.6) / 0.45) ** 2));
+    if (cork) { seed = (seed * 1664525 + 1013904223) >>> 0; k *= 0.88 + 0.24 * (seed / 4294967296); }
+    else if (p.lid.style !== 'cork' && (i % 4 === 0)) k *= 0.82;
+    if (v < 0.2) k *= 1.08;
+    const o = (j * r.w + i) * 4; for (let q = 0; q < 3; q++) d[o + q] = clamp(base[q] * k, 0, 255); d[o + 3] = 255;
+  }
+  x.putImageData(im, r.x, r.y);
+}
+function drawSlot(x, r, slot, opts) {
+  x.save(); x.beginPath(); x.rect(r.x, r.y, r.w, r.h); x.clip();
+  if (opts.bg) { x.fillStyle = opts.bg; x.fillRect(r.x, r.y, r.w, r.h); } else x.clearRect(r.x, r.y, r.w, r.h);
+  if (slot.img) {
+    const rot = slot.rot % 180 !== 0, iw = rot ? slot.img.height : slot.img.width, ih = rot ? slot.img.width : slot.img.height;
+    let sc = slot.fit === 'stretch' ? 0 : (slot.fit === 'cover' ? Math.max : Math.min)(r.w / iw, r.h / ih) * slot.zoom;
+    x.translate(r.x + r.w / 2 + slot.ox * r.w, r.y + r.h / 2 + slot.oy * r.h); x.rotate(slot.rot * Math.PI / 180); if (slot.mirror) x.scale(-1, 1);
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    if (slot.fit === 'stretch') x.drawImage(slot.img, -(rot ? r.h : r.w) / 2 * slot.zoom, -(rot ? r.w : r.h) / 2 * slot.zoom, (rot ? r.h : r.w) * slot.zoom, (rot ? r.w : r.h) * slot.zoom);
+    else x.drawImage(slot.img, -slot.img.width * sc / 2, -slot.img.height * sc / 2, slot.img.width * sc, slot.img.height * sc);
+  } else opts.placeholder?.(x, r);
+  x.restore();
+}
+function shineOverlay(x, r, p) {
+  if (p.mat.type === 'matte' || p.mat.shine <= 0.01) return;
+  const g = x.createLinearGradient(r.x, 0, r.x + r.w, 0), s = p.mat.shine * 0.32;
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.16, 'rgba(255,255,255,0)'); g.addColorStop(0.22, `rgba(255,255,255,${s})`); g.addColorStop(0.3, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.save(); x.beginPath(); x.rect(r.x, r.y, r.w, r.h); x.clip(); x.fillStyle = g; x.fillRect(r.x, r.y, r.w, r.h); x.restore();
+}
+const placeholderLabel = (txt, bg) => (x, r) => {
+  x.fillStyle = bg; x.fillRect(r.x, r.y, r.w, r.h); x.strokeStyle = '#7b6a4d'; x.lineWidth = Math.max(1, r.h * 0.04); x.strokeRect(r.x + r.h * 0.06, r.y + r.h * 0.06, r.w - r.h * 0.12, r.h * 0.88);
+  x.fillStyle = '#4a3b22'; x.font = `bold ${Math.max(6, r.h * 0.28)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, r.x + r.w / 2, r.y + r.h / 2);
+};
+function paintAtlas(p, S, canvas = document.createElement('canvas')) {
+  canvas.width = canvas.height = S; const x = canvas.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, S, S);
+  paintStrip(x, rectAt('strip', S), p, 1); paintLidSide(x, rectAt('lidSide', S), p);
+  const bottomCol = p.mat.type === 'glass' ? (p.mat.liquid ? shade(p.mat.liquidColour, 0.8) : shade(p.mat.colour, 0.7)) : shade(p.mat.colour, 0.75);
+  x.fillStyle = bottomCol; const pr = rectAt('plain', S); x.fillRect(pr.x, pr.y, pr.w, pr.h);
+  const lc = lidColour(p);
+  drawSlot(x, rectAt('front', S), st.slots.front, { bg: '#f1e6cc', placeholder: placeholderLabel('FRONT LABEL', '#f1e6cc') });
+  shineOverlay(x, rectAt('front', S), p);
+  drawSlot(x, rectAt('back', S), st.slots.back, { bg: '#e4d7b8', placeholder: placeholderLabel('BACK LABEL', '#e4d7b8') });
+  shineOverlay(x, rectAt('back', S), p);
+  drawSlot(x, rectAt('lid', S), st.slots.lid, { bg: lc, placeholder: (c, r) => { c.fillStyle = lc; c.fillRect(r.x, r.y, r.w, r.h); c.strokeStyle = shade(lc, 0.7); c.lineWidth = Math.max(1, r.w * 0.04); c.beginPath(); c.arc(r.x + r.w / 2, r.y + r.h / 2, r.w * 0.36, 0, 7); c.stroke(); } });
+  const ph = (t) => (c, r) => { c.fillStyle = '#d6453d'; c.fillRect(r.x, r.y, r.w, r.h); c.fillStyle = '#fff'; c.font = `bold ${Math.max(6, r.h * 0.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, r.x + r.w / 2, r.y + r.h / 2); };
+  drawSlot(x, rectAt('decA', S), st.slots.decA, { placeholder: ph('A') }); drawSlot(x, rectAt('decB', S), st.slots.decB, { placeholder: ph('B') });
+  return canvas;
+}
+const needsMask = (p) => (p.decal.A.on && st.slots.decA.alpha) || (p.decal.B.on && st.slots.decB.alpha);
+
+// =====================================================================================================================
+// ambient occlusion (same recipe as tools/lib.mjs bakeAO)
+// =====================================================================================================================
+function quickAO(g) { const c = g.col; for (let i = 0; i < g.pos.length / 3; i++) { const y = g.pos[i * 3 + 1], v = clamp(0.84 + 0.2 * (y / Math.max(0.01, g.tops)), 0.7, 1); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; } }
+async function bakeAO(g, strength, shouldAbort) {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); mesh.updateMatrixWorld();
+  const size = Math.hypot(Math.max(g.tops, 0.01), 0.08), ray = new THREE.Raycaster(); ray.near = 0; ray.far = size / 3;
+  const n = g.pos.length / 3, cache = new Map(), light = new THREE.Vector3(0.4, 1, 0.3).normalize(); let seed = 1234; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pv = new THREE.Vector3(), nv = new THREE.Vector3(), d = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(), t = new THREE.Vector3(), samples = 24;
+  for (let i = 0; i < n; i++) {
+    pv.fromArray(g.pos, i * 3); nv.fromArray(g.nor, i * 3).normalize();
+    const key = [pv.x, pv.y, pv.z, nv.x, nv.y, nv.z].map((c) => c.toFixed(4)).join(','); let c = cache.get(key);
+    if (c === undefined) {
+      if (Math.abs(nv.y) < 0.9) t.set(0, 1, 0); else t.set(1, 0, 0); b1.crossVectors(nv, t).normalize(); b2.crossVectors(nv, b1); let hits = 0;
+      for (let s = 0; s < samples; s++) { const r1 = rnd(), r2 = rnd(), r = Math.sqrt(r1), ph = 2 * Math.PI * r2; d.copy(b1).multiplyScalar(r * Math.cos(ph)).addScaledVector(b2, r * Math.sin(ph)).addScaledVector(nv, Math.sqrt(1 - r1)); ray.set(pv.clone().addScaledVector(nv, 0.002), d); if (ray.intersectObject(mesh, false).length) hits++; }
+      const ao = 1 - hits / samples, kk = 0.55 + 0.45 * Math.max(0, nv.dot(light)); c = Math.min(1, ((1 - strength) + strength * ao) * (0.8 + 0.2 * kk)); cache.set(key, c);
+    }
+    g.col[i * 3] = g.col[i * 3 + 1] = g.col[i * 3 + 2] = c;
+    if (i % 80 === 79) { await new Promise((r) => setTimeout(r)); if (shouldAbort()) return false; }
+  }
+  geo.dispose(); return true;
+}
+
+// =====================================================================================================================
+// quantised GLB writer (KHR_mesh_quantization + EXT_texture_webp) — no external libs
+// =====================================================================================================================
+async function writeGLB(name, g, atlas, quality, mask) {
+  const n = g.pos.length / 3, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], g.pos[i * 3 + k]); mx[k] = Math.max(mx[k], g.pos[i * 3 + k]); }
+  const ctr = mn.map((v, k) => (v + mx[k]) / 2), half = mn.map((v, k) => Math.max(1e-6, (mx[k] - v) / 2));
+  const P = new Int16Array(n * 4), Nn = new Int8Array(n * 4), U = new Uint16Array(n * 2 * 1), C = new Uint8Array(n * 4), qmin = [32767, 32767, 32767], qmax = [-32767, -32767, -32767];
+  const U4 = new Uint16Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) { const q = Math.round(clamp((g.pos[i * 3 + k] - ctr[k]) / half[k], -1, 1) * 32767); P[i * 4 + k] = q; qmin[k] = Math.min(qmin[k], q); qmax[k] = Math.max(qmax[k], q); Nn[i * 4 + k] = Math.round(clamp(g.nor[i * 3 + k], -1, 1) * 127); C[i * 4 + k] = Math.round(clamp(g.col[i * 3 + k], 0, 1) * 255); }
+    U4[i * 2] = Math.round(clamp(g.uv[i * 2], 0, 1) * 65535); U4[i * 2 + 1] = Math.round(clamp(g.uv[i * 2 + 1], 0, 1) * 65535);
+  }
+  const idx = Uint16Array.from(g.idx);
+  let blob = await new Promise((r) => atlas.toBlob(r, 'image/webp', quality)); let mime = 'image/webp';
+  if (!blob || blob.type !== 'image/webp') { blob = await new Promise((r) => atlas.toBlob(r, 'image/png')); mime = 'image/png'; }
+  const img = new Uint8Array(await blob.arrayBuffer());
+  const chunks = [], views = []; let off = 0;
+  const add = (bytes, extra) => { views.push({ buffer: 0, byteOffset: off, byteLength: bytes.byteLength, ...extra }); chunks.push(bytes); off += (bytes.byteLength + 3) & ~3; return views.length - 1; };
+  const bv = { pos: add(new Uint8Array(P.buffer), { byteStride: 8, target: 34962 }), nor: add(new Uint8Array(Nn.buffer), { byteStride: 4, target: 34962 }), uv: add(new Uint8Array(U4.buffer), { byteStride: 4, target: 34962 }),
+    col: add(new Uint8Array(C.buffer), { byteStride: 4, target: 34962 }), idx: add(new Uint8Array(idx.buffer), { target: 34963 }), img: add(img) };
+  const json = {
+    asset: { version: '2.0', generator: 'image2ps2 easy prop maker' }, extensionsUsed: ['KHR_mesh_quantization', 'EXT_texture_webp'].filter((e) => e !== 'EXT_texture_webp' || mime === 'image/webp'),
+    scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name, mesh: 0, translation: ctr, scale: half }],
+    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, COLOR_0: 3 }, indices: 4, material: 0, mode: 4 }] }],
+    materials: [{ name, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.8 }, ...(mask ? { alphaMode: 'MASK', alphaCutoff: 0.5 } : {}) }],
+    textures: [mime === 'image/webp' ? { sampler: 0, extensions: { EXT_texture_webp: { source: 0 } } } : { sampler: 0, source: 0 }], samplers: [{ wrapS: 33071, wrapT: 33071 }],
+    images: [{ bufferView: bv.img, mimeType: mime }],
+    accessors: [
+      { bufferView: bv.pos, componentType: 5122, normalized: true, count: n, type: 'VEC3', min: qmin, max: qmax },
+      { bufferView: bv.nor, componentType: 5120, normalized: true, count: n, type: 'VEC3' },
+      { bufferView: bv.uv, componentType: 5123, normalized: true, count: n, type: 'VEC2' },
+      { bufferView: bv.col, componentType: 5121, normalized: true, count: n, type: 'VEC3' },
+      { bufferView: bv.idx, componentType: 5123, count: idx.length, type: 'SCALAR' }],
+    bufferViews: views, buffers: [{ byteLength: off }],
+  };
+  json.extensionsRequired = [...json.extensionsUsed];
+  const jb = new TextEncoder().encode(JSON.stringify(json)), jp = (jb.length + 3) & ~3, total = 12 + 8 + jp + 8 + off, out = new Uint8Array(total), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true); dv.setUint32(12, jp, true); dv.setUint32(16, 0x4e4f534a, true); out.set(jb, 20); out.fill(0x20, 20 + jb.length, 20 + jp);
+  const bo = 20 + jp; dv.setUint32(bo, off, true); dv.setUint32(bo + 4, 0x004e4942, true);
+  let o = bo + 8; for (const c of chunks) { out.set(c, o); o += (c.byteLength + 3) & ~3; }
+  return out;
+}
+
+// =====================================================================================================================
+// preview scene
+// =====================================================================================================================
+const host = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); host.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1d22);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.005, 20);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enablePan = false;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(2, 4, 3); scene.add(sun);
+const floor = new THREE.GridHelper(0.6, 12, 0x555b66, 0x2c3038); scene.add(floor);
+const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 })); mesh.frustumCulled = false; scene.add(mesh);
+let atlasCanvas = null, tex = null, lastTops = 0.15, frameTops = 0;
+function resize() { const w = host.clientWidth, h = host.clientHeight; if (w < 2) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+function frameCamera(tops) {
+  const r = Math.max(tops, 0.07), d = r * 1.9 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.4;
+  controls.target.set(0, tops / 2, 0); camera.position.set(d * 0.55, tops * 0.75 + d * 0.15, d * 0.85); controls.minDistance = r * 0.8; controls.maxDistance = d * 4; controls.update(); frameTops = tops;
+}
+function setPreview(g, canvas) {
+  mesh.geometry.dispose(); const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  mesh.geometry = geo;
+  if (!tex || tex.image !== canvas || tex.image.width !== canvas.width) { tex?.dispose(); tex = new THREE.CanvasTexture(canvas); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapNearestFilter; mesh.material.map = tex; mesh.material.needsUpdate = true; }
+  tex.needsUpdate = true; mesh.material.alphaTest = needsMask(st.p) ? 0.5 : 0; mesh.material.needsUpdate = true;
+}
+let spinAngle = 0;
+renderer.setAnimationLoop(() => { if (st.step === 4) { if (st.spin) mesh.rotation.y += 0.006; controls.update(); renderer.render(scene, camera); } });
+controls.addEventListener('start', () => { st.spin = false; $('spin').setAttribute('aria-pressed', 'false'); });
+
+// =====================================================================================================================
+// rebuild pipeline
+// =====================================================================================================================
+let G = null, rebuildGen = 0, aoTimer = 0, budgetTimer = 0, S_OUT = 256, QUALITY = 0.75;
+function sig(p) { return JSON.stringify([p.shape, p.lid.on, p.lid.style, p.lid.R, p.lid.H, p.label, p.decal, st.slots.back.img ? 1 : 0, p.mat.type]); }
+function rebuild({ quick = true } = {}) {
+  if (!st.p || !st.layout) return;
+  const p = st.p; G = buildGeometry(p, S_OUT); const gs = sig(p);
+  if (st.aoCol && st.aoSig === gs && st.aoCol.length === G.col.length) G.col.set(st.aoCol); else quickAO(G);
+  atlasCanvas = paintAtlas(p, S_OUT, atlasCanvas || undefined);
+  setPreview(G, atlasCanvas); floor.visible = true;
+  if (frameTops && Math.abs(G.tops / frameTops - 1) > 0.12) { const k = G.tops / frameTops; camera.position.sub(controls.target).multiplyScalar(k); controls.target.y *= k; camera.position.add(controls.target); controls.update(); frameTops = G.tops; }
+  lastTops = G.tops;
+  $('triTxt').textContent = `${G.idx.length / 3} triangles · ${G.pos.length / 3} vertices`;
+  const ap = $('atlasPrev'), ax = ap.getContext('2d'); ap.width = ap.height = S_OUT; ax.drawImage(atlasCanvas, 0, 0);
+  const gen = ++rebuildGen; clearTimeout(aoTimer);
+  if (!(st.aoCol && st.aoSig === gs)) aoTimer = setTimeout(async () => {
+    const g2 = G, ok = await bakeAO(g2, st.p.mat.type === 'glass' ? 0.4 : 0.6, () => gen !== rebuildGen); if (!ok || gen !== rebuildGen) return;
+    st.aoCol = g2.col.slice(); st.aoSig = gs; mesh.geometry.attributes.color.array.set(g2.col); mesh.geometry.attributes.color.needsUpdate = true; scheduleBudget();
+  }, 450);
+  scheduleBudget();
+}
+function scheduleBudget() { clearTimeout(budgetTimer); budgetTimer = setTimeout(async () => { if (!G) return; try { const b = await writeGLB('x', G, atlasCanvas, QUALITY, needsMask(st.p)); updateBudget(b.length); } catch (e) { console.error(e); } }, 350); }
+function updateBudget(bytes) {
+  const kb = bytes / 1024, f = clamp(kb / 16, 0, 1.2); $('barFill').style.width = Math.min(100, f * 100 / 1.2 * 1) + '%'; $('barFill').style.background = kb <= 16 ? 'var(--good)' : kb <= 24 ? 'var(--warn)' : 'var(--bad)';
+  const msg = `${kb.toFixed(1)} KB of 16 KB budget`; $('sizeTxt').textContent = msg; st.lastBytes = bytes;
+  $('budget').innerHTML = `<b class="${kb <= 16 ? 'good' : kb <= 24 ? 'warn' : 'bad'}">${msg}</b> · ${G.idx.length / 3} triangles · atlas ${S_OUT}px` + (kb > 16 ? '<div class="hint">Over budget: try a smaller atlas, lower image quality, fewer sides, or turn off a decal.</div>' : '');
+}
+
+// =====================================================================================================================
+// wizard UI
+// =====================================================================================================================
+function go(s) {
+  if (s > 1 && !st.key) s = 1; st.step = s;
+  document.querySelectorAll('main section').forEach((e) => e.classList.toggle('on', e.id === 's' + s));
+  document.querySelectorAll('#steps button').forEach((b) => { b.setAttribute('aria-current', String(+b.dataset.s === s)); b.disabled = +b.dataset.s > 1 && !st.key; });
+  $('back').style.visibility = s === 1 ? 'hidden' : 'visible'; $('next').textContent = s === 5 ? 'Done' : s === 4 ? 'Export →' : s === 3 ? 'Tweak →' : s === 2 ? 'I have my art →' : 'Next →'; $('next').style.display = s === 1 || s === 5 ? 'none' : '';
+  if (s === 2) { updateTemplateInfo(); drawTemplate($('tmplPrev'), true); }
+  if (s === 3) renderSlots();
+  if (s === 4) { buildControls(); resize(); rebuild(); frameCamera(lastTops); }
+  if (s === 5) { rebuild(); $('manifestLine').textContent = `{"name": "${$('outName').value}", "file": "${fileName()}.glb"}`; }
+  scrollTo(0, 0);
+}
+const fileName = () => ($('outName').value.trim() || 'my-prop').replace(/\.glb$/i, '').replace(/[^\w.-]+/g, '-');
+document.querySelectorAll('#steps button').forEach((b) => b.onclick = () => go(+b.dataset.s));
+$('back').onclick = () => go(st.step - 1); $('next').onclick = () => go(st.step + 1);
+$('outName').oninput = () => { $('manifestLine').textContent = `{"name": "${$('outName').value}", "file": "${fileName()}.glb"}`; };
+
+// ---- step 1: pick (thumbnails are rendered by the real generator)
+const thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setSize(220, 220, false);
+const thumbScene = new THREE.Scene(); thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6)); const tsun = new THREE.DirectionalLight(0xffffff, 1.4); tsun.position.set(2, 4, 3); thumbScene.add(tsun);
+const thumbCam = new THREE.PerspectiveCamera(30, 1, 0.005, 20);
+function thumbOf(geo, map) {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: !!geo.attributes.color, color: map ? 0xffffff : 0xb4bac4, map: map || null, roughness: 0.8 })); thumbScene.add(m);
+  geo.computeBoundingBox(); const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+  m.position.sub(c); m.rotation.y = -0.55; const d = r / Math.sin(THREE.MathUtils.degToRad(thumbCam.fov / 2)) * 1.05; thumbCam.position.set(0, 0.25, 1).normalize().multiplyScalar(d); thumbCam.lookAt(0, 0, 0);
+  thumbR.render(thumbScene, thumbCam); const url = thumbR.domElement.toDataURL('image/png'); thumbScene.remove(m); return url;
+}
+function presetThumb(key) {
+  const prev = { key: st.key, p: st.p, layout: st.layout, asp: st.tmplAspect, slots: st.slots }; st.key = key; st.p = presetParams(key); st.layout = templateLayout(key); st.slots = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, newSlot()]));
+  const g = buildGeometry(st.p, 256), cv = paintAtlas(st.p, 256), t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+  quickAO(g); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  const url = thumbOf(geo, t); Object.assign(st, { key: prev.key, p: prev.p, layout: prev.layout, tmplAspect: prev.asp, slots: prev.slots }); return url;
+}
+function soonThumb(key) {
+  let g;
+  if (key === 'carton') { g = new THREE.BoxGeometry(0.07, 0.2, 0.07); }
+  else if (key === 'produce') { g = new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI; return new THREE.Vector2(Math.sin(a) * 0.05 + 0.0005, -Math.cos(a) * 0.06); }), 20); }
+  else if (key === 'plate') { g = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.09, 0.015], [0.1, 0.02], [0.094, 0.02], [0.05, 0.006], [0.001, 0.006]].map(([r, y]) => new THREE.Vector2(r, y)), 24); }
+  else if (key === 'pot') { const a = new THREE.CylinderGeometry(0.06, 0.055, 0.08, 20), h = new THREE.BoxGeometry(0.07, 0.012, 0.016); h.translate(0.09, 0.02, 0); g = mergeG([a, h]); }
+  else { const a = new THREE.BoxGeometry(0.06, 0.12, 0.06), b = new THREE.CylinderGeometry(0.018, 0.018, 0.03, 16); b.translate(0, 0.075, 0); g = mergeG([a, b]); }
+  return thumbOf(g.index ? g : g, null);
+}
+function mergeG(list) { const pos = [], nor = [], idx = []; let vo = 0; for (const g of list) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); const ix = g.index ? [...g.index.array] : [...Array(g.attributes.position.count).keys()]; idx.push(...ix.map((i) => i + vo)); vo += g.attributes.position.count; } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); m.setIndex(idx); return m; }
+function presetParams(key) { const d = PRESETS[key]; return { shape: clone(d.shape), lid: clone(d.lid), mat: clone(d.mat), label: clone(d.label), decal: { A: { on: false, angle: 100, y: 0.7, w: 0.03, h: 0.03 }, B: { on: false, angle: -100, y: 0.45, w: 0.05, h: 0.025 } } }; }
+function buildCards() {
+  const c = $('cards'); c.innerHTML = '';
+  for (const [key, d] of Object.entries(PRESETS)) {
+    const e = document.createElement('div'); e.className = 'card pick'; e.innerHTML = `<img alt=""><b>${d.name}</b><span>${d.desc}</span>`; c.appendChild(e);
+    setTimeout(() => { try { e.querySelector('img').src = presetThumb(key); } catch (err) { console.error(err); } }, 0);
+    e.onclick = () => choose(key);
+  }
+  for (const [key, name, desc] of SOON) { const e = document.createElement('div'); e.className = 'card soon'; e.innerHTML = `<img alt=""><b>${name}</b><span>${desc}</span>`; c.appendChild(e); setTimeout(() => { try { e.querySelector('img').src = soonThumb(key); } catch (err) { console.error(err); } }, 0); }
+}
+function choose(key) {
+  st.key = key; st.p = presetParams(key); st.layout = templateLayout(key); st.slots = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, newSlot()])); st.aoCol = null; st.aoSig = '';
+  $('outName').value = key + '-prop'; $('what').value = ''; updatePrompt(); go(2);
+}
+
+// ---- step 2: template
+function drawTemplate(cv, guides) {
+  cv.width = cv.height = 1024; const x = cv.getContext('2d'), p = st.p, S = 1024; x.fillStyle = guides ? '#ffffff' : '#e9ebee'; x.fillRect(0, 0, S, S);
+  const cols = { front: '#9ec5fe', back: '#b6e3c5', lid: '#ffd59a', decA: '#f5b5c8', decB: '#d4c1f2', strip: '#dcdfe4', lidSide: '#dcdfe4', plain: '#dcdfe4' }, li = labelInfo(p);
+  const label = { front: `FRONT LABEL`, back: 'BACK LABEL (optional)', lid: 'LID TOP (optional)', decA: 'DECAL A', decB: 'DECAL B' };
+  const sizeOf = { front: [p.shape.R * li.arc * 100, li.H * 100], back: [p.shape.R * li.arc * 100, li.H * 100], lid: [p.lid.R * 200, p.lid.R * 200], decA: [3, 3], decB: [5, 2.5] };
+  for (const key of Object.keys(st.layout)) {
+    const r = rectAt(key, S); if (['strip', 'lidSide', 'plain'].includes(key)) { x.fillStyle = '#d3d6db'; x.fillRect(r.x, r.y, r.w, r.h); if (guides && key === 'strip') { x.fillStyle = '#8b9099'; x.font = '16px system-ui'; x.textAlign = 'center'; x.fillText('(made for you — leave empty)', r.x + r.w / 2, r.y + r.h / 2); } continue; }
+    x.fillStyle = cols[key]; x.fillRect(r.x, r.y, r.w, r.h);
+    if (key === 'lid') { x.fillStyle = '#fff6e6'; x.beginPath(); x.arc(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) / 2, 0, 7); x.fill(); }
+    if (!guides) { x.strokeStyle = '#555'; x.lineWidth = 2; x.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); continue; }
+    x.strokeStyle = '#2b3a55'; x.lineWidth = 4; x.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    const ins = Math.max(10, Math.min(r.w, r.h) * 0.06); x.setLineDash([10, 8]); x.lineWidth = 2; x.strokeRect(r.x + ins, r.y + ins, r.w - ins * 2, r.h - ins * 2); x.setLineDash([]);
+    x.fillStyle = '#1d2a44'; x.textAlign = 'center'; x.textBaseline = 'middle'; const big = clamp(Math.min(r.w / (label[key].length * 0.62), r.h * 0.22), 14, 40);
+    x.font = `bold ${big}px system-ui, sans-serif`; x.fillText(label[key], r.x + r.w / 2, r.y + r.h / 2 - big * 0.4);
+    const sz = `${sizeOf[key][0].toFixed(1)} × ${sizeOf[key][1].toFixed(1)} cm (${(r.w / r.h).toFixed(2)}:1)`; x.font = `${clamp(Math.min(big * 0.55, (r.w - 16) / (sz.length * 0.55)), 9, 30)}px system-ui, sans-serif`; x.fillText(sz, r.x + r.w / 2, r.y + r.h / 2 + big * 0.7);
+    x.font = `bold ${Math.max(13, big * 0.55)}px system-ui`; x.textAlign = 'left'; x.fillText(key === 'lid' ? '▲ BACK of lid' : '▲ TOP', r.x + ins + 6, r.y + ins + 14);
+    if (key === 'front' || key === 'back') { x.textAlign = 'center'; x.fillText(key === 'front' ? '← wraps around the bottle, left to right →' : '← seen from behind →', r.x + r.w / 2, r.y + r.h - ins - 12); }
+  }
+  if (guides) { x.fillStyle = '#444'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = '15px system-ui'; const s = rectAt('plain', S); x.fillText('Fill each coloured box edge to edge. Keep key art inside the dashed line.', 14, 1010); }
+}
+function updateTemplateInfo() { const d = PRESETS[st.key]; $('tmplTitle').textContent = d.name + ' template'; $('tmplInfo').textContent = `Front label is ${st.tmplAspect.toFixed(2)}:1 (wide). All pieces are fixed — you can resize the prop later and the label will keep its proportions.`; }
+$('dlTmpl').onclick = () => saveCanvas((() => { const c = document.createElement('canvas'); drawTemplate(c, true); return c; })(), `${st.key}-template.png`);
+$('dlTmplBlank').onclick = () => saveCanvas((() => { const c = document.createElement('canvas'); drawTemplate(c, false); return c; })(), `${st.key}-template-blank.png`);
+function saveCanvas(c, name) { c.toBlob((b) => download(b, name), 'image/png'); }
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function updatePrompt() {
+  const what = $('what').value.trim() || `a ${PRESETS[st.key]?.name.toLowerCase() || 'prop'}`;
+  $('prompt').value = `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, bold readable text, flat colours. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap. Remove all guide text and dashed lines. No 3D, no perspective, no mock-up, no shadows. 1024x1024 square.`;
+}
+$('what').oninput = updatePrompt; $('copyPrompt').onclick = () => { navigator.clipboard?.writeText($('prompt').value).then(() => toast('Prompt copied'), () => { $('prompt').select(); toast('Select + copy the text'); }); };
+
+// ---- step 3: art upload
+async function loadBitmap(file) { return createImageBitmap(file); }
+function hasAlpha(bm) { const c = document.createElement('canvas'); c.width = Math.min(64, bm.width); c.height = Math.min(64, bm.height); const x = c.getContext('2d'); x.drawImage(bm, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true; return false; }
+async function useSheet(file) {
+  const bm = await loadBitmap(file), ratio = bm.width / bm.height;
+  if (Math.abs(ratio - 1) < 0.08 && bm.width >= 384) {
+    const f = bm.width / 1024;
+    for (const k of Object.keys(SLOTS)) {
+      const r = st.layout[k], ins = Math.min(r.w, r.h) * 0.015 + 3;
+      const cx = Math.round((r.x + ins) * f), cy = Math.round((r.y + ins) * f), cw = Math.max(2, Math.round((r.w - ins * 2) * f)), ch = Math.max(2, Math.round((r.h - ins * 2) * f));
+      const sub = await createImageBitmap(bm, cx, cy, cw, ch); const slot = newSlot(); slot.img = sub; slot.alpha = SLOTS[k].alpha ? hasAlpha(sub) : false; st.slots[k] = slot;
+      if (k === 'back') { const flat = isFlat(sub); if (flat) { st.slots.back = newSlot(); } }
+      if (SLOTS[k].alpha && isFlat(sub, true)) st.slots[k] = newSlot();
+    }
+    toast('Sheet sliced into pieces ✓');
+  } else { const slot = newSlot(); slot.img = bm; st.slots.front = slot; toast('Not a square sheet — used as the front label'); }
+  st.aoCol = null; renderSlots();
+}
+function isFlat(bm, solidOrEmpty) { const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(bm, 0, 0, 12, 12); const d = x.getImageData(0, 0, 12, 12).data; let mn = 255, mx = 0, a = 0; for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; mn = Math.min(mn, l); mx = Math.max(mx, l); a += d[i + 3]; } return mx - mn < 10 && (!solidOrEmpty || a / (d.length / 4) < 40 || mx - mn < 4); }
+function renderSlots() {
+  const wrap = $('slots'); wrap.innerHTML = '';
+  for (const [k, meta] of Object.entries(SLOTS)) {
+    const s = st.slots[k], r = st.layout[k], el = document.createElement('div'); el.className = 'slot'; if (s._open) el.classList.add('open');
+    el.innerHTML = `<div class="name">${meta.name} <span class="tag">${meta.opt ? 'optional' : 'needed'}${meta.alpha ? ' · can be see-through' : ''}</span></div><canvas width="200" height="${Math.round(200 * r.h / r.w)}"></canvas>
+      <div class="row"><button data-a="up">${s.img ? 'Replace' : 'Upload'}</button><button data-a="adj" ${s.img ? '' : 'disabled'}>Crop</button><button data-a="rm" ${s.img ? '' : 'disabled'}>Remove</button><input type="file" accept="image/*" hidden></div>
+      <div class="adj"><label>Fit</label><select data-f="fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit inside</option><option value="stretch">Stretch</option></select>
+      <label>Zoom</label><input type="range" data-f="zoom" min="0.5" max="3" step="0.01"><label>Left / right</label><input type="range" data-f="ox" min="-0.5" max="0.5" step="0.005"><label>Up / down</label><input type="range" data-f="oy" min="-0.5" max="0.5" step="0.005">
+      <div class="row"><select data-f="rot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="mirror"> Mirror</label></div></div>`;
+    wrap.appendChild(el);
+    const cv = el.querySelector('canvas'), paint = () => { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); drawSlot(x, { x: 0, y: 0, w: cv.width, h: cv.height }, s, { placeholder: (c, rr) => { c.fillStyle = '#2a2d33'; c.fillRect(0, 0, rr.w, rr.h); c.fillStyle = '#6b7280'; c.font = '14px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('placeholder', rr.w / 2, rr.h / 2); } }); };
+    paint(); const file = el.querySelector('input[type=file]');
+    el.querySelector('[data-a=up]').onclick = () => file.click();
+    file.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const bm = await loadBitmap(f); const ns = newSlot(); ns.img = bm; ns.alpha = meta.alpha ? hasAlpha(bm) : false; st.slots[k] = ns; st.aoCol = null; renderSlots(); };
+    el.querySelector('[data-a=rm]').onclick = () => { st.slots[k] = newSlot(); st.aoCol = null; renderSlots(); };
+    el.querySelector('[data-a=adj]').onclick = () => { s._open = !s._open; el.classList.toggle('open', s._open); };
+    el.querySelectorAll('[data-f]').forEach((inp) => { const f = inp.dataset.f; if (inp.type === 'checkbox') inp.checked = s[f]; else inp.value = s[f]; inp.oninput = inp.onchange = () => { s[f] = inp.type === 'checkbox' ? inp.checked : (['rot', 'zoom', 'ox', 'oy'].includes(f) ? +inp.value : inp.value); paint(); }; });
+  }
+  const anyAlpha = st.slots.decA.alpha || st.slots.decB.alpha; $('alphaNote').textContent = anyAlpha ? 'A decal has see-through pixels, so this prop will use cut-out transparency (hard edges, PS2 style).' : 'Decals can be PNGs with see-through background (stickers, leaves). Hard-edged cut-out only.';
+}
+const drop = $('drop'); drop.onclick = () => $('sheetFile').click(); $('sheetFile').onchange = (e) => { if (e.target.files[0]) useSheet(e.target.files[0]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach((ev) => addEventListener(ev, (e) => { e.preventDefault(); if (st.step === 3) drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+addEventListener('drop', (e) => { if (st.step === 3 && e.dataTransfer.files[0]) useSheet(e.dataTransfer.files[0]); });
+$('placeholder').onclick = () => { st.slots = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, newSlot()])); go(4); };
+
+// ---- step 4: controls
+function buildControls() {
+  const p = st.p, root = $('controls'); root.innerHTML = '';
+  const group = (title, open = false) => { const d = document.createElement('details'); d.className = 'grp'; d.open = open; d.innerHTML = `<summary>${title}</summary><div class="in"></div>`; root.appendChild(d); return d.querySelector('.in'); };
+  const slider = (box, label, obj, key, min, max, step, unit = '', scale = 1) => {
+    const r = document.createElement('div'); r.className = 'ctl'; r.innerHTML = `<label>${label}</label><input type="range" min="${min * scale}" max="${max * scale}" step="${step * scale}"><span class="v"></span>`; box.appendChild(r);
+    const inp = r.querySelector('input'), v = r.querySelector('.v'), show = () => { v.textContent = (obj[key] * scale).toFixed(step < 1 && scale === 1 ? 2 : (scale === 100 ? 1 : 0)) + unit; };
+    inp.value = obj[key] * scale; show(); inp.oninput = () => { obj[key] = +inp.value / scale; show(); rebuild(); }; return r;
+  };
+  const seg = (box, label, opts, get, set) => { const r = document.createElement('div'); if (label) { const l = document.createElement('div'); l.className = 'hint'; l.textContent = label; box.appendChild(l); } r.className = 'seg'; opts.forEach(([val, txt]) => { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-pressed', String(get() === val)); b.onclick = () => { set(val); [...r.children].forEach((c) => c.setAttribute('aria-pressed', String(c === b))); }; r.appendChild(b); }); box.appendChild(r); };
+  const colour = (box, label, obj, key, after) => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<label style="min-width:96px;color:var(--dim)">${label}</label><input type="color"><button style="min-height:32px;padding:3px 8px">reset</button>`; const i = r.querySelector('input'); i.value = obj[key]; const def = obj[key]; i.oninput = () => { obj[key] = i.value; after?.(); st.aoCol = null; rebuild(); }; r.querySelector('button').onclick = () => { obj[key] = def; i.value = def; after?.(); rebuild(); }; box.appendChild(r); return i; };
+  const check = (box, label, obj, key, after) => { const r = document.createElement('label'); r.style.cssText = 'display:flex;gap:8px;align-items:center;margin:6px 0'; r.innerHTML = `<input type="checkbox" style="width:18px;height:18px"> ${label}`; const i = r.querySelector('input'); i.checked = !!obj[key]; i.onchange = () => { obj[key] = i.checked; after?.(); rebuild(); }; box.appendChild(r); return i; };
+  // Shape
+  let b = group('Shape', true);
+  const presetRow = document.createElement('div'); presetRow.className = 'seg'; Object.entries(PRESETS).forEach(([k, d]) => { const bt = document.createElement('button'); bt.textContent = d.name; bt.onclick = () => { if (k === st.key) { const keepLabel = clone(p.label); Object.assign(p, presetParams(k)); } else { Object.assign(p.shape, clone(d.shape)); Object.assign(p.lid, clone(d.lid)); Object.assign(p.mat, clone(d.mat)); } st.aoCol = null; buildControls(); rebuild(); toast(`Reset to ${d.name} proportions (art stays)`); }; presetRow.appendChild(bt); });
+  const hh = document.createElement('div'); hh.className = 'hint'; hh.textContent = 'Reset the shape to a preset (your art stays):'; b.appendChild(hh); b.appendChild(presetRow);
+  slider(b, 'Body height', p.shape, 'bodyH', 0.04, 0.3, 0.001, ' cm', 100); slider(b, 'Body width', p.shape, 'R', 0.015, 0.1, 0.001, ' cm', 100);
+  slider(b, 'Shoulder', p.shape, 'shoulderH', 0.003, 0.1, 0.001, ' cm', 100); slider(b, 'Neck width', p.shape, 'neckR', 0.006, 0.09, 0.001, ' cm', 100); slider(b, 'Neck height', p.shape, 'neckH', 0.002, 0.1, 0.001, ' cm', 100);
+  slider(b, 'Bottom round', p.shape, 'round', 0, 0.02, 0.0005, ' cm', 100); slider(b, 'Narrow base', p.shape, 'taper', 0, 0.3, 0.005, '%', 100);
+  seg(b, 'Smoothness (more sides = bigger file)', [[12, 'Low'], [16, 'Normal'], [20, 'High'], [24, 'Max']], () => p.shape.seg, (v) => { p.shape.seg = v; st.aoCol = null; rebuild(); });
+  // Lid
+  b = group('Lid');
+  check(b, 'Has a lid', p.lid, 'on', () => { st.aoCol = null; });
+  seg(b, 'Style', [['flat', 'Flat cap'], ['dome', 'Dome cap'], ['cork', 'Cork']], () => p.lid.style, (v) => { p.lid.style = v; st.aoCol = null; rebuild(); });
+  slider(b, 'Lid width', p.lid, 'R', 0.004, 0.09, 0.0005, ' cm', 100); slider(b, 'Lid height', p.lid, 'H', 0.002, 0.08, 0.0005, ' cm', 100);
+  const lc = colour(b, 'Lid colour', p.lid, 'colour', () => { p.lid.auto = false; }); const ac = check(b, 'Match the lid-top art colour', p.lid, 'auto');
+  // Material
+  b = group('Material & contents', true);
+  seg(b, 'What is it made of?', [['glass', 'Glass'], ['plastic', 'Plastic'], ['metal', 'Metal'], ['ceramic', 'Ceramic'], ['matte', 'Matte']], () => p.mat.type, (v) => { p.mat.type = v; st.aoCol = null; buildControls(); rebuild(); });
+  colour(b, p.mat.type === 'glass' ? 'Glass tint' : 'Colour', p.mat, 'colour'); slider(b, 'Shine', p.mat, 'shine', 0, 1, 0.01);
+  if (p.mat.type === 'glass') { check(b, 'Show contents (liquid / food) inside', p.mat, 'liquid', () => buildControls()); if (p.mat.liquid) { colour(b, 'Contents colour', p.mat, 'liquidColour'); slider(b, 'Fill level', p.mat, 'level', 0.05, 1, 0.01); } }
+  // Label
+  b = group('Label'); const note = document.createElement('div'); note.className = 'hint'; b.appendChild(note);
+  const upd = () => { const li = labelInfo(p); note.textContent = `Wraps ${Math.round(li.arc * 180 / Math.PI)}° around the body.` + (li.limited ? ' Shrunk to fit — it keeps the art’s proportions.' : ''); };
+  const r1 = slider(b, 'Label height', p.label, 'H', 0.02, 0.2, 0.001, ' cm', 100); r1.querySelector('input').addEventListener('input', upd); slider(b, 'Up / down', p.label, 'y', 0, 1, 0.01, '%', 100).querySelector('input').addEventListener('input', upd);
+  check(b, 'Back label too (needs back art or shows placeholder)', p.label, 'back', upd); upd();
+  // Decals
+  b = group('Decals (stickers)');
+  for (const k of ['A', 'B']) { const d = p.decal[k]; const t = document.createElement('div'); t.className = 'hint'; t.textContent = `Decal ${k}`; t.style.marginTop = '8px'; b.appendChild(t); check(b, `Show decal ${k}`, d, 'on', () => { st.aoCol = null; }); slider(b, 'Around', d, 'angle', -180, 180, 1, '°'); slider(b, 'Height up', d, 'y', 0, 1, 0.01, '%', 100); slider(b, 'Width', d, 'w', 0.01, 0.12, 0.001, ' cm', 100); slider(b, 'Height', d, 'h', 0.01, 0.1, 0.001, ' cm', 100); }
+  // Quality
+  b = group('Size & quality');
+  seg(b, 'Atlas (picture) size in pixels', [[128, '128'], [256, '256'], [512, '512']], () => S_OUT, (v) => { S_OUT = v; rebuild(); });
+  const q = document.createElement('div'); q.className = 'ctl'; q.innerHTML = '<label>Image quality</label><input type="range" min="40" max="95" step="1"><span class="v"></span>'; b.appendChild(q);
+  const qi = q.querySelector('input'), qv = q.querySelector('.v'); qi.value = QUALITY * 100; qv.textContent = Math.round(QUALITY * 100); qi.oninput = () => { QUALITY = qi.value / 100; qv.textContent = qi.value; scheduleBudget(); };
+  const h = document.createElement('div'); h.className = 'hint'; h.textContent = 'The small picture on the left of the preview is what the game gets.'; b.appendChild(h);
+}
+$('spin').onclick = () => { st.spin = !st.spin; $('spin').setAttribute('aria-pressed', String(st.spin)); };
+$('viewBg').onclick = () => { st.bg = !st.bg; scene.background.setHex(st.bg ? 0x808080 : 0x1a1d22); };
+
+// ---- step 5 + project + handoff
+$('dlGlb').onclick = async () => { rebuildGen++; const g = G; const b = await writeGLB(fileName(), g, atlasCanvas, QUALITY, needsMask(st.p)); download(new Blob([b], { type: 'model/gltf-binary' }), fileName() + '.glb'); toast(`Saved ${(b.length / 1024).toFixed(1)} KB`); };
+async function projectJSON() {
+  const slots = {}; for (const [k, s] of Object.entries(st.slots)) { let data = null; if (s.img) { const c = document.createElement('canvas'); c.width = s.img.width; c.height = s.img.height; c.getContext('2d').drawImage(s.img, 0, 0); data = c.toDataURL('image/png'); } slots[k] = { data, fit: s.fit, zoom: s.zoom, ox: s.ox, oy: s.oy, rot: s.rot, mirror: s.mirror, alpha: s.alpha }; }
+  return JSON.stringify({ v: 1, key: st.key, p: st.p, slots, atlas: S_OUT, quality: QUALITY, name: $('outName').value });
+}
+$('dlProj').onclick = async () => download(new Blob([await projectJSON()], { type: 'application/json' }), fileName() + '.prop.json');
+$('openProj').onclick = () => $('projFile').click();
+$('projFile').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return; try {
+    const j = JSON.parse(await f.text()); st.key = j.key; st.p = j.p; st.layout = templateLayout(j.key); st.slots = {}; S_OUT = j.atlas || 256; QUALITY = j.quality || 0.75; $('outName').value = j.name || 'my-prop';
+    for (const k of Object.keys(SLOTS)) { const s = newSlot(), d = j.slots[k]; if (d) { Object.assign(s, { fit: d.fit, zoom: d.zoom, ox: d.ox, oy: d.oy, rot: d.rot, mirror: d.mirror, alpha: d.alpha }); if (d.data) s.img = await createImageBitmap(await (await fetch(d.data)).blob()); } st.slots[k] = s; }
+    st.aoCol = null; updatePrompt(); go(4);
+  } catch (err) { toast('Could not open that project'); console.error(err); } e.target.value = '';
+};
+$('toEditor').onclick = async () => {
+  try {
+    const g = G, png = await new Promise((r) => atlasCanvas.toBlob(r, 'image/png')), db = await new Promise((res, rej) => { const r = indexedDB.open('ps2-editor', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    await new Promise((res, rej) => { const t = db.transaction('s', 'readwrite'); t.objectStore('s').put({ name: fileName(), alphaMat: needsMask(st.p), side: 0, pos: g.pos.slice(), nor: g.nor.slice(), uv: g.uv.slice(), col: g.col.slice(), idx: g.idx.slice(), png, t: Date.now() }, 'last'); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    location.href = 'editor.html?restore=1';
+  } catch (err) { toast('Could not hand over to the editor'); console.error(err); }
+};
+
+// ---- boot
+buildCards(); resize();
+const _go = go; window.go = go;
+const origChoose = choose; // keep template info fresh
+$('next').addEventListener('click', () => { if (st.step === 2) updateTemplateInfo(); });
+window.maker = { st, go, choose, get G() { return G; }, writeGLB, rebuild, get atlas() { return atlasCanvas; }, useSheet, templateLayout, labelInfo, QUALITY: () => QUALITY, drawTemplate };
+const qp = new URLSearchParams(location.search).get('p'); if (qp && PRESETS[qp]) choose(qp);
+if (st.key) updateTemplateInfo();
+</script>
+</body>
+</html>

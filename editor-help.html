@@ -43,7 +43,7 @@
   <p class="lead">Keep this tab open next to <code>editor.html</code>. Everything here is undoable — press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (or the Undo button) whenever something looks wrong.</p>
 </header>
 <nav>
-  <a href="#start">Start here</a><a href="#words">Words</a><a href="#toolbar">Toolbar</a><a href="#tabs">Tabs</a>
+  <a href="#start">Start here</a><a href="#words">Words</a><a href="#toolbar">Toolbar</a><a href="#tabs">Tabs</a><a href="#build">Build</a>
   <a href="#recipes">Recipes</a><a href="#keys">Keys</a><a href="#export">Export</a><a href="#trouble">Stuck?</a>
 </nav>
 
@@ -79,6 +79,7 @@
   <tr><td>Select</td><td><b>Tap</b> a dot to pick it, or <b>drag a box</b> to pick many. Spin the view with right-drag (mouse) or two fingers (touch).</td></tr>
   <tr><td>Move / Rotate / Scale</td><td>Shows the gizmo on the selected dots. Left-drag still spins the view; tap a dot to change the selection.</td></tr>
   <tr><td>Paint</td><td>Left-drag paints straight onto the model with the brush chosen in the Paint tab. Two fingers / right-drag orbit.</td></tr>
+  <tr><td>AO</td><td>Left-drag paints <i>shadow</i> (darker/lighter) onto the vertices, using the AO tab settings. The view switches to “AO only” while you do it.</td></tr>
   <tr><td>Undo / Redo</td><td>Up to 60 steps, covering shape, UV and painting.</td></tr>
   <tr><td>Frame</td><td>Centre the camera on the prop.</td></tr>
 </table>
@@ -137,6 +138,25 @@
   <tr><td>Replace colour</td><td>Pick <i>From</i> (swatch or “Pick from atlas”), choose <i>To</i>, set tolerance, press Replace.</td></tr>
 </table>
 <p>You can paint on the model (Paint tool in the top bar) or directly on the flat atlas — same result.</p>
+<h3>AO</h3>
+<p>AO is the soft shadow in creases (under lids, where a handle meets a body). It is stored on the vertices, so it costs nothing extra in the file.</p>
+<table>
+  <tr><th>Control</th><th>Use it for</th></tr>
+  <tr><td>Bake AO</td><td>Calculates the shadows automatically. <b>Strength</b> = how dark they get, <b>Reach</b> = how far a blocker can be and still shade (share of the prop's size), <b>Samples</b> = smoothness (more = slower), <b>Top light</b> = slightly brighter tops. Tick <i>Selection only</i> to re-bake just part of it.</td></tr>
+  <tr><td>Darken / Lighten</td><td>Hand-paint with the AO tool: add a shadow under a lip, or brighten a spot that came out too dark.</td></tr>
+  <tr><td>Smooth / Reset</td><td>Blend patchy shadows together, or paint back toward white (no shadow).</td></tr>
+  <tr><td>Set selected to level / Clear all</td><td>Force the selection to one brightness; or wipe all AO to white.</td></tr>
+</table>
+<h3 id="build">Build</h3>
+<p>Make a new prop from a primitive, or add extra pieces to the one you have.</p>
+<table>
+  <tr><th>Control</th><th>Use it for</th></tr>
+  <tr><td>Type + sizes</td><td><b>Box</b>, <b>Rounded (pillow) box</b> (the “Puff” slider swells each face a few mm), <b>Cylinder / jar / cone</b> (bottom and top diameters; set top to 0 for a cone), <b>Flat card</b> (a cut-out sprite).</td></tr>
+  <tr><td>New prop</td><td>Replaces the current prop with the new shape, with its own atlas: every face gets a labelled, tinted tile you can then paint or cover with a picture. <b>Download the old one first.</b></td></tr>
+  <tr><td>Add as part</td><td>Adds the shape to the current prop (a lid, a handle, a foot). It claims free space in the atlas (growing it if needed) and arrives selected, so use <b>Move</b> to place it. “Detail px” = how many atlas pixels each cm gets.</td></tr>
+  <tr><td>Pick faces by direction</td><td>Selects every face pointing front / back / top / … Works on any prop, not just built ones.</td></tr>
+  <tr><td>Fill colour / image / text</td><td>Paints the selected faces' area of the atlas. For an image, <b>Cover</b> fills and crops, <b>Contain</b> fits whole, <b>Stretch</b> distorts. Rotate / Mirror if the picture lands sideways. Great for dropping a dieline panel or product photo on one side of a box.</td></tr>
+</table>
 <h3>View</h3>
 <ul>
   <li><b>Lit / Unlit / AO only / UV checker / Normals / Flat</b> – different ways to inspect. <i>UV checker</i> shows stretching (squares should look square) and mirrored layouts (the red square marks the atlas top-left).</li>
@@ -169,13 +189,20 @@
 <details class="card recipe"><summary>The file is too big</summary>
 <p>Lower triangles (Mesh tab → select &amp; delete faces you don't need such as hidden bottoms), lower atlas size or the WebP slider, then run the optimizer in <a href="#export">Export</a>.</p></details>
 
+<details class="card recipe"><summary>Build a simple crate or carton from scratch</summary>
+<ol><li><b>Build tab</b> → Type <i>Box</i> (or Rounded), set sizes in cm, pick a colour → <b>New prop</b>.</li><li><b>Pick faces by direction</b> → <i>Front</i>; then <b>Choose image…</b> (a label, dieline panel or photo) → <b>Apply image</b>. Use Rotate/Mirror if it lands wrong.</li><li>Repeat for other sides; use <b>Fill with colour</b> or <b>Stamp</b> text for plain ones.</li><li>Optional: <b>Add as part</b> → Cylinder, place <i>On top</i>, for a lid or cap; then <b>Move</b> it.</li><li>AO tab → <b>Bake AO</b> again if you moved parts. File tab → Download.</li></ol></details>
+<details class="card recipe"><summary>Add a shadow where a lid meets a jar</summary>
+<p>AO tab → <b>Bake AO</b> first. Then pick the AO tool (top bar), mode <b>Darken</b>, radius ~15 mm, and brush a couple of light strokes along the join. <b>Lighten</b> or <b>Smooth</b> fixes overdone patches.</p></details>
+<details class="card recipe"><summary>Make a face of a box show a photo</summary>
+<p>Build tab → <b>Pick faces by direction</b> → <b>Choose image…</b> → Fit: <i>Cover</i> → <b>Apply image</b>. (Works on any prop that has flat sides.)</p></details>
+
 <h2 id="keys">Keys &amp; gestures</h2>
 <table>
   <tr><th>Do</th><th>Mouse / keyboard</th><th>Touch</th></tr>
   <tr><td>Orbit</td><td>Left-drag (Orbit/Move/Rotate/Scale) · right-drag (Select/Paint)</td><td>One finger (same tools) · two fingers</td></tr>
   <tr><td>Zoom</td><td>Wheel</td><td>Pinch</td></tr>
   <tr><td>Pan</td><td>Right-drag (Orbit/Move/…), or <kbd>Ctrl</kbd>/<kbd>Shift</kbd> + drag</td><td>Two-finger drag</td></tr>
-  <tr><td>Tools</td><td><kbd>1</kbd> Orbit · <kbd>2</kbd> Select · <kbd>3</kbd> Move · <kbd>4</kbd> Rotate · <kbd>5</kbd> Scale · <kbd>6</kbd> Paint</td><td>Top bar</td></tr>
+  <tr><td>Tools</td><td><kbd>1</kbd> Orbit · <kbd>2</kbd> Select · <kbd>3</kbd> Move · <kbd>4</kbd> Rotate · <kbd>5</kbd> Scale · <kbd>6</kbd> Paint · <kbd>7</kbd> AO</td><td>Top bar</td></tr>
   <tr><td>Select</td><td><kbd>A</kbd> all · <kbd>Alt</kbd>+<kbd>A</kbd> none · <kbd>I</kbd> invert · <kbd>Shift</kbd>-click add · <kbd>Alt</kbd>-click remove</td><td>Mesh tab buttons, “Add” mode</td></tr>
   <tr><td>Undo / Redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Top bar buttons</td></tr>
   <tr><td>Frame · Brush size</td><td><kbd>F</kbd> · <kbd>[</kbd> <kbd>]</kbd></td><td>—</td></tr>
@@ -206,7 +233,7 @@
 </table>
 
 <h2>Not in the editor yet</h2>
-<p>Ambient-occlusion rebake / vertex painting, adding new geometry (extrude, loop cuts, new boxes), and cylindrical or box UV projection. For those, adjust the prop's <code>build.mjs</code> and rebuild.</p>
+<p>Extrude / loop cuts / merging vertices, cylindrical or box UV projection, and curved lathe profiles (new cylinders are straight or tapered only). For those, adjust the prop's <code>build.mjs</code> and rebuild.</p>
 </div>
 </body>
 </html>
