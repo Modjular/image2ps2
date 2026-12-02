@@ -33,6 +33,11 @@ Watch gutters: cell crops must stay clear of the white grid lines (bottom row ne
 Sheet 5 (`props/sheet5.jpg`): vinegar, beancurd, doubanjiang (lathes), eggs (`props/eggs/build.mjs` = pillowBox from front/back/top photos).
 `topCell` (top-view photo) adds a flat lid/cap disc to a lathe prop; used on all bottles/jars. `ONLY=a,b npm run preview` previews just those props.
 
+## Prop Editor (`editor.html`)
+Standalone in-browser touch-up tool (same three.js CDN as the gallery; serve over HTTP). Loads any `assets/*.glb` (or drop/open one), edits, downloads a `.glb`.
+Tabs: File (asset/export/budget), Mesh (vertex select, move/rotate/scale gizmo, mirror X/Z, soft select, smooth/push/delete/flip, normals, W/H/D, ground), Paint (atlas + on-model brush/blur/clone/fill/text, HSL/levels/posterize, replace colour, atlas resize), View.
+Undo/redo, autosave to IndexedDB. Export = WebP atlas + plain geometry; shrink with `node tools/optimize.mjs in.glb assets/<name>.glb`, then add a manifest entry. Edited GLBs are not tied to `props/<p>/build.mjs`.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.
