@@ -1,6 +1,6 @@
 [
-  { "name": "Rice Cooker", "file": "ricecooker-packed128.glb" },
-  { "name": "Ramen Bag", "file": "ramen-bag.glb" },
-  { "name": "Firm Tofu", "file": "firm-tofu.glb" },
-  { "name": "Hoisin Jar", "file": "hoisin-jar.glb" }
+  {"name": "Rice Cooker", "file": "ricecooker-packed128.glb"},
+  {"name": "Ramen Bag", "file": "ramen-bag.glb", "prop": "ramen"},
+  {"name": "Firm Tofu", "file": "firm-tofu.glb", "prop": "tofu"},
+  {"name": "Hoisin Jar", "file": "hoisin-jar.glb", "prop": "hoisin"}
 ]
