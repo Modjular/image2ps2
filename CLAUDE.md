@@ -35,7 +35,8 @@ Sheet 5 (`props/sheet5.jpg`): vinegar, beancurd, doubanjiang (lathes), eggs (`pr
 
 ## Prop Editor (`editor.html`)
 Standalone in-browser touch-up tool (same three.js CDN as the gallery; serve over HTTP). Loads any `assets/*.glb` (or drop/open one), edits, downloads a `.glb`.
-Tabs: File (asset/export/budget), Mesh (vertex select, move/rotate/scale gizmo, mirror X/Z, soft select, smooth/push/delete/flip, normals, W/H/D, ground), Paint (atlas + on-model brush/blur/clone/fill/text, HSL/levels/posterize, replace colour, atlas resize), View.
+Cheat sheet for humans: `editor-help.html` (keep in sync when adding tools).
+Tabs: File (asset/export/budget), UV (select islands in atlas, move/rotate/scale/flip, nudge, planar/camera projection, pack; "move pixels too" re-samples the atlas via per-triangle affine remap), Mesh (vertex select, move/rotate/scale gizmo, mirror X/Z, soft select, smooth/push/delete/flip, normals, W/H/D, ground), Paint (atlas + on-model brush/blur/clone/fill/text, HSL/levels/posterize, replace colour, atlas resize), View.
 Undo/redo, autosave to IndexedDB. Export = WebP atlas + plain geometry; shrink with `node tools/optimize.mjs in.glb assets/<name>.glb`, then add a manifest entry. Edited GLBs are not tied to `props/<p>/build.mjs`.
 
 ## Conventions

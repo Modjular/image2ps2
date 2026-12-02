@@ -57,6 +57,8 @@
   #atlasBox { position:relative; width:100%; line-height:0; }
   #atlasBox canvas { width:100%; height:auto; display:block; image-rendering:pixelated; touch-action:none; }
   #uvc { position:absolute; left:0; top:0; pointer-events:none; image-rendering:auto !important; }
+  #helpLink { flex:none; text-decoration:none; }
+  #uvBox { position:absolute; border:1px dashed var(--accent); background:rgba(110,168,254,.15); pointer-events:none; display:none; }
   #stats { font:11px/1.5 ui-monospace, monospace; color:var(--dim); white-space:pre; }
   .dim { color:var(--dim); }
 </style>
@@ -82,6 +84,7 @@
     <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
     <button id="frame" title="Frame object (F)">Frame</button>
+    <a id="helpLink" href="editor-help.html" target="_blank" rel="noopener" title="Open the cheat sheet in a new tab"><button tabindex="-1">Help ↗</button></a>
   </div>
   <div id="hud"></div>
   <div id="msg">Loading…</div>
@@ -91,6 +94,7 @@
   <div id="tabs" role="tablist">
     <button role="tab" data-tab="file" aria-selected="true">File</button>
     <button role="tab" data-tab="mesh" aria-selected="false">Mesh</button>
+    <button role="tab" data-tab="uv" aria-selected="false">UV</button>
     <button role="tab" data-tab="paint" aria-selected="false">Paint</button>
     <button role="tab" data-tab="view" aria-selected="false">View</button>
   </div>
@@ -165,13 +169,60 @@
     </div>
   </div>
 
+  <!-- ===== UV ===== -->
+  <div class="tab" id="tab-uv">
+    <div id="slot-uv"></div>
+    <h4>UV tool <span class="dim">(drag in the atlas above)</span></h4>
+    <div class="grid" id="utools">
+      <button data-u="select" aria-pressed="true">Select</button><button data-u="move" aria-pressed="false">Move</button>
+      <button data-u="rotate" aria-pressed="false">Rotate</button><button data-u="scale" aria-pressed="false">Scale</button>
+    </div>
+    <div class="grid g2" style="margin-top:5px">
+      <button data-u="hand" aria-pressed="false">Hand (pan when zoomed)</button>
+      <label class="chk"><input type="checkbox" id="uvIsland" checked> Whole island</label>
+    </div>
+    <div class="grid g2" style="margin-top:5px">
+      <label class="chk"><input type="checkbox" id="uvAdd"> Add to selection</label>
+      <label class="chk"><input type="checkbox" id="uvSnap" checked> Snap to pixels</label>
+    </div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="uvCarry"> Move the pixels too <span class="dim">(keeps the look)</span></label>
+    <div class="hint" id="uvHint"></div>
+
+    <h4>Selected faces <span class="dim" id="uvInfo"></span></h4>
+    <div class="grid g2"><button id="uvGrow">Select whole island</button><button id="uvSnapPx">Snap UVs to pixels</button></div>
+    <div class="grid" style="margin-top:5px">
+      <button id="uvRotL" title="Rotate 90° anticlockwise">⟲ 90°</button><button id="uvRotR" title="Rotate 90° clockwise">⟳ 90°</button>
+      <button id="uvFlipU" title="Mirror left↔right">Flip U</button><button id="uvFlipV" title="Mirror top↔bottom">Flip V</button>
+    </div>
+    <div class="grid" style="margin-top:5px">
+      <button id="uvS2">×2</button><button id="uvSH">÷2</button><button id="uvSU">+10%</button><button id="uvSD">−10%</button>
+    </div>
+    <div class="row"><label>Nudge</label><button data-n="-1,0">◀</button><button data-n="0,-1">▲</button><button data-n="0,1">▼</button><button data-n="1,0">▶</button>
+      <input type="number" id="uvStep" value="1" min="1" step="1" style="width:52px"><span class="dim">px</span></div>
+
+    <h4>Project from…</h4>
+    <div class="grid g3" id="uvProj">
+      <button data-pr="z+">Front</button><button data-pr="z-">Back</button><button data-pr="view">Camera</button>
+      <button data-pr="x-">Left</button><button data-pr="x+">Right</button><button data-pr="y+">Top</button>
+    </div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="uvAspect" checked> Keep aspect ratio</label>
+    <div class="hint">Re-maps the selected faces flat from that direction, into the atlas area they use now.</div>
+
+    <h4>Pack</h4>
+    <div class="row"><label>Padding</label><input type="number" id="packPad" value="3" min="0" max="16" style="width:52px"><span class="dim">px</span>
+      <button id="uvPack" style="flex:1">Pack all islands</button></div>
+    <div class="hint">Re-lays every island into the atlas and moves the pixels with them (look unchanged). Shrinks things if they don't fit.</div>
+  </div>
+
   <!-- ===== PAINT ===== -->
   <div class="tab" id="tab-paint">
+    <div id="slot-paint"><div id="atlasBlock">
     <div class="row">
       <label class="chk" style="margin-right:auto"><input type="checkbox" id="uvShow" checked> UV wire</label>
       <button data-zoom="1" aria-pressed="true">1×</button><button data-zoom="2" aria-pressed="false">2×</button><button data-zoom="4" aria-pressed="false">4×</button>
     </div>
-    <div id="atlasWrap"><div id="atlasBox"><canvas id="av"></canvas><canvas id="uvc"></canvas></div></div>
+    <div id="atlasWrap"><div id="atlasBox"><canvas id="av"></canvas><canvas id="uvc"></canvas><div id="uvBox"></div></div></div>
+    </div></div>
     <div class="hint">Paint straight on the atlas here, or on the model with the Paint tool.</div>
 
     <h4>Brush</h4>
@@ -247,6 +298,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const S = { tool: 'orbit', mode: 'set', through: false, snap: false, symX: false, symZ: false, soft: false, softR: 0.06,
   shade: 'lit', wire: false, verts: true, nearest: true, back: false, grid: true, ruler: true, bg: false, angle: 50,
   ptool: 'brush', size: 8, hard: 0.6, alpha: 1, tol: 24, zoom: 1, uvShow: true, webp: 0.8 };
+let curTab = 'file', uvForce = null;
 let assetName = 'prop', alphaMat = false, matSide = THREE.FrontSide;
 
 // mesh data (editable typed arrays that back the BufferGeometry)
@@ -553,6 +605,7 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 // =====================================================================================================================
 const _v = new THREE.Vector3();
 function selChanged(rebuild = false) {
+  uvForce = null;
   selCountN = 0; for (let g = 0; g < G; g++) selCountN += sel[g];
   const c = pts.geometry.attributes.color;
   for (let g = 0; g < G; g++) {
@@ -873,14 +926,18 @@ function drawUV() {
   const X = (i) => UV[i * 2] * W, Y = (i) => UV[i * 2 + 1] * H;
   for (let f = 0; f < nF; f++) { const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2]; uvx.moveTo(X(a), Y(a)); uvx.lineTo(X(b), Y(b)); uvx.lineTo(X(c), Y(c)); uvx.closePath(); }
   uvx.stroke();
-  if (selCountN) {
+  const tf = selCountN ? targetFaces() : [];
+  if (tf.length) {
     uvx.fillStyle = 'rgba(255,140,30,.35)'; uvx.strokeStyle = 'rgba(255,170,60,.9)'; uvx.beginPath();
-    for (let f = 0; f < nF; f++) {
-      const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2];
-      if (sel[gOf[a]] && sel[gOf[b]] && sel[gOf[c]]) { uvx.moveTo(X(a), Y(a)); uvx.lineTo(X(b), Y(b)); uvx.lineTo(X(c), Y(c)); uvx.closePath(); }
-    }
+    for (const f of tf) { const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2]; uvx.moveTo(X(a), Y(a)); uvx.lineTo(X(b), Y(b)); uvx.lineTo(X(c), Y(c)); uvx.closePath(); }
     uvx.fill(); uvx.stroke();
-  }
+    if (curTab === 'uv') {
+      const b = uvBounds(tf), k = 4;
+      uvx.setLineDash([8, 6]); uvx.strokeStyle = '#6ea8fe'; uvx.lineWidth = 2;
+      uvx.strokeRect(b.x0 * k, b.y0 * k, (b.x1 - b.x0) * k, (b.y1 - b.y0) * k); uvx.setLineDash([]);
+      $('uvInfo').textContent = `· ${tf.length} faces, ${Math.round(b.x1 - b.x0)}×${Math.round(b.y1 - b.y0)} px`;
+    }
+  } else if (curTab === 'uv') $('uvInfo').textContent = '· none';
 }
 const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 let stroke = null, cloneSrc = null, pickingFrom = false;
@@ -977,6 +1034,7 @@ const avBox = $('atlasBox');
 function atlasXY(e) { const r = av.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * atlas.width, y: (e.clientY - r.top) / r.height * atlas.height }; }
 let avDrag = null;
 av.addEventListener('pointerdown', (e) => {
+  if (curTab === 'uv') return uvDown(e);
   const { x, y } = atlasXY(e);
   if (pickingFrom) { const d = actx.getImageData(clamp(x | 0, 0, atlas.width - 1), clamp(y | 0, 0, atlas.height - 1), 1, 1).data; $('rcFrom').value = '#' + [...d.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join(''); pickingFrom = false; $('rcPick').classList.remove('on'); return; }
   if (S.ptool === 'hand') { avDrag = { x: e.clientX, y: e.clientY, sl: $('atlasWrap').scrollLeft, st: $('atlasWrap').scrollTop }; av.setPointerCapture(e.pointerId); return; }
@@ -984,10 +1042,11 @@ av.addEventListener('pointerdown', (e) => {
   av.setPointerCapture(e.pointerId); beginStroke(); strokeTo(x, y, true);
 });
 av.addEventListener('pointermove', (e) => {
+  if (curTab === 'uv') return uvMove(e);
   if (avDrag) { $('atlasWrap').scrollLeft = avDrag.sl - (e.clientX - avDrag.x); $('atlasWrap').scrollTop = avDrag.st - (e.clientY - avDrag.y); return; }
   if (stroke) { const { x, y } = atlasXY(e); strokeTo(x, y); }
 });
-const avEnd = () => { avDrag = null; endStroke(); };
+const avEnd = (e) => { if (curTab === 'uv') return uvUp(e); avDrag = null; endStroke(); };
 av.addEventListener('pointerup', avEnd); av.addEventListener('pointercancel', avEnd);
 
 function updateCloneUI() { $('cloneHint').textContent = S.ptool === 'clone' ? (pickingSrc ? 'tap a source…' : cloneSrc ? `src ${cloneSrc.x | 0},${cloneSrc.y | 0}` : 'no source') : ''; }
@@ -1081,6 +1140,202 @@ $('atlasSize').onchange = (e) => {
   atlas.width = atlas.height = s; actx.imageSmoothingQuality = 'high'; actx.drawImage(tmp, 0, 0, s, s);
   markAtlasDirty(); makeTexture(); syncAtlasView(); drawUV(); scheduleMeasure(); cloneSrc = null; updateCloneUI();
 };
+
+// =====================================================================================================================
+// UV tools (act on the selected faces; picking in the atlas view selects faces in 3D too)
+// =====================================================================================================================
+const U = { carry: false, snapPx: true, island: true, add: false, aspect: true };
+let uvTool = 'select', uvg = null;
+function targetFaces() {
+  if (uvForce) return uvForce;
+  let fl = facesFullySelected();
+  if (!fl.length && selCountN) for (let f = 0; f < nF; f++) if (sel[gOf[IDX[f * 3]]] || sel[gOf[IDX[f * 3 + 1]]] || sel[gOf[IDX[f * 3 + 2]]]) fl.push(f);
+  return fl;
+}
+function uvBounds(faces) {
+  const W = atlas.width, H = atlas.height; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const f of faces) for (let k = 0; k < 3; k++) { const i = IDX[f * 3 + k], x = UV[i * 2] * W, y = UV[i * 2 + 1] * H; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return { x0, y0, x1, y1 };
+}
+function islandFind() {
+  const par = new Int32Array(nV); for (let i = 0; i < nV; i++) par[i] = i;
+  const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) par[b] = a; };
+  for (let f = 0; f < nF; f++) { uni(IDX[f * 3], IDX[f * 3 + 1]); uni(IDX[f * 3], IDX[f * 3 + 2]); }
+  return find;
+}
+function setFaceSelection(faces, add) {
+  const set = new Set(add ? targetFaces() : []); faces.forEach((f) => set.add(f));
+  sel.fill(0); for (const f of set) for (let k = 0; k < 3; k++) sel[gOf[IDX[f * 3 + k]]] = 1;
+  selChanged(); uvForce = [...set]; drawUV();
+}
+function faceAt(x, y) {
+  const W = atlas.width, H = atlas.height; let hit = -1;
+  for (let f = 0; f < nF; f++) {
+    const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2];
+    const ax = UV[a * 2] * W, ay = UV[a * 2 + 1] * H, bx = UV[b * 2] * W, by = UV[b * 2 + 1] * H, cx = UV[c * 2] * W, cy = UV[c * 2 + 1] * H;
+    const d1 = (x - bx) * (ay - by) - (ax - bx) * (y - by), d2 = (x - cx) * (by - cy) - (bx - cx) * (y - cy), d3 = (x - ax) * (cy - ay) - (cx - ax) * (y - ay);
+    if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) hit = f;
+  }
+  return hit;
+}
+function facesOfIslands(roots, find) { const l = []; for (let f = 0; f < nF; f++) if (roots.has(find(IDX[f * 3]))) l.push(f); return l; }
+/** Re-draw the atlas so each face's pixels follow its UVs from `old` (old UV array) to the current UV array. */
+function carryTexture(old, faces, clear = false) {
+  const W = atlas.width, H = atlas.height, src = document.createElement('canvas'); src.width = W; src.height = H;
+  src.getContext('2d').drawImage(atlas, 0, 0);
+  if (clear) {
+    if (alphaMat) actx.clearRect(0, 0, W, H);
+    else { const m = document.createElement('canvas'); m.width = m.height = 1; const mc = m.getContext('2d'); mc.drawImage(src, 0, 0, 1, 1); const d = mc.getImageData(0, 0, 1, 1).data; actx.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`; actx.fillRect(0, 0, W, H); }
+  }
+  actx.save(); actx.imageSmoothingEnabled = true; actx.imageSmoothingQuality = 'high';
+  for (const f of faces) {
+    const o = [], n = [];
+    for (let k = 0; k < 3; k++) { const i = IDX[f * 3 + k]; o.push([old[i * 2] * W, old[i * 2 + 1] * H]); n.push([UV[i * 2] * W, UV[i * 2 + 1] * H]); }
+    const [[ox0, oy0], [ox1, oy1], [ox2, oy2]] = o, [[nx0, ny0], [nx1, ny1], [nx2, ny2]] = n;
+    const D = ox0 * (oy1 - oy2) + ox1 * (oy2 - oy0) + ox2 * (oy0 - oy1); if (Math.abs(D) < 1e-6) continue;
+    const a = (nx0 * (oy1 - oy2) + nx1 * (oy2 - oy0) + nx2 * (oy0 - oy1)) / D, c = (nx0 * (ox2 - ox1) + nx1 * (ox0 - ox2) + nx2 * (ox1 - ox0)) / D, e = nx0 - a * ox0 - c * oy0;
+    const b = (ny0 * (oy1 - oy2) + ny1 * (oy2 - oy0) + ny2 * (oy0 - oy1)) / D, d = (ny0 * (ox2 - ox1) + ny1 * (ox0 - ox2) + ny2 * (ox1 - ox0)) / D, fo = ny0 - b * ox0 - d * oy0;
+    const cx = (nx0 + nx1 + nx2) / 3, cy = (ny0 + ny1 + ny2) / 3;
+    actx.save(); actx.beginPath();
+    n.forEach(([x, y], k) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, X = x + dx / l * 0.75, Y = y + dy / l * 0.75; k ? actx.lineTo(X, Y) : actx.moveTo(X, Y); });
+    actx.closePath(); actx.clip();
+    const sx = Math.floor(Math.min(ox0, ox1, ox2)) - 2, sy = Math.floor(Math.min(oy0, oy1, oy2)) - 2, sw = Math.ceil(Math.max(ox0, ox1, ox2)) + 2 - sx, sh = Math.ceil(Math.max(oy0, oy1, oy2)) + 2 - sy;
+    actx.setTransform(a, b, c, d, e, fo); actx.drawImage(src, sx, sy, sw, sh, sx, sy, sw, sh);
+    actx.restore();
+  }
+  actx.restore(); markAtlasDirty(); syncAtlasView();
+}
+function facesTouching(vs) { const set = new Set(vs), l = []; for (let f = 0; f < nF; f++) if (set.has(IDX[f * 3]) || set.has(IDX[f * 3 + 1]) || set.has(IDX[f * 3 + 2])) l.push(f); return l; }
+function targetVerts(faces) { const vs = new Set(); for (const f of faces) for (let k = 0; k < 3; k++) vs.add(IDX[f * 3 + k]); return vs; }
+const NEEDFACES = 'Select some faces first (Select tool in the UV view, or vertices in 3D)';
+/** fn(px, py, vertexIndex) -> [px', py'] in atlas pixels. */
+function uvEdit(fn, faces = targetFaces()) {
+  if (!faces.length) return flash(NEEDFACES);
+  snapshot();
+  const old = UV.slice(), vs = targetVerts(faces), W = atlas.width, H = atlas.height;
+  for (const v of vs) { const [x, y] = fn(UV[v * 2] * W, UV[v * 2 + 1] * H, v); UV[v * 2] = x / W; UV[v * 2 + 1] = y / H; }
+  geo.attributes.uv.needsUpdate = true;
+  if (U.carry) carryTexture(old, facesTouching(vs));
+  drawUV(); scheduleMeasure(); scheduleSave();
+}
+const centreOf = () => { const b = uvBounds(targetFaces()); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
+const rot = (a, cx, cy) => { const c = Math.cos(a), s = Math.sin(a); return (x, y) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]; };
+const scl = (k, cx, cy) => (x, y) => [cx + (x - cx) * k, cy + (y - cy) * k];
+$('uvRotL').onclick = () => { const [cx, cy] = centreOf(); uvEdit(rot(-Math.PI / 2, cx, cy)); };
+$('uvRotR').onclick = () => { const [cx, cy] = centreOf(); uvEdit(rot(Math.PI / 2, cx, cy)); };
+$('uvFlipU').onclick = () => { const [cx] = centreOf(); uvEdit((x, y) => [2 * cx - x, y]); };
+$('uvFlipV').onclick = () => { const [, cy] = centreOf(); uvEdit((x, y) => [x, 2 * cy - y]); };
+[['uvS2', 2], ['uvSH', 0.5], ['uvSU', 1.1], ['uvSD', 1 / 1.1]].forEach(([id, k]) => $(id).onclick = () => { const [cx, cy] = centreOf(); uvEdit(scl(k, cx, cy)); });
+$('uvSnapPx').onclick = () => uvEdit((x, y) => [Math.round(x), Math.round(y)]);
+$$('[data-n]').forEach((b) => b.onclick = () => { const [dx, dy] = b.dataset.n.split(',').map(Number), st = Math.max(1, +$('uvStep').value || 1); uvEdit((x, y) => [x + dx * st, y + dy * st]); });
+$('uvGrow').onclick = () => {
+  const tf = targetFaces(); if (!tf.length) return flash(NEEDFACES);
+  const find = islandFind(); setFaceSelection(facesOfIslands(new Set(tf.map((f) => find(IDX[f * 3]))), find), false);
+};
+// ---- projection
+function projCoords(kind, v) {
+  const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+  switch (kind) {
+    case 'z+': return [x, -y]; case 'z-': return [-x, -y]; case 'x+': return [-z, -y]; case 'x-': return [z, -y]; case 'y+': return [x, z];
+    default: { _v.set(x, y, z).project(camera); return [_v.x, -_v.y]; }
+  }
+}
+$$('#uvProj button').forEach((b) => b.onclick = () => {
+  const faces = targetFaces(); if (!faces.length) return flash(NEEDFACES);
+  const vs = [...targetVerts(faces)], W = atlas.width, H = atlas.height, r = uvBounds(faces);
+  let rx = r.x0, ry = r.y0, rw = r.x1 - r.x0, rh = r.y1 - r.y0;
+  if (rw < 2 || rh < 2) { rx = 0; ry = 0; rw = W; rh = H; }
+  const c = vs.map((v) => projCoords(b.dataset.pr, v)); let s0 = 1e9, t0 = 1e9, s1 = -1e9, t1 = -1e9;
+  for (const [s, t] of c) { s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+  const sw = Math.max(1e-6, s1 - s0), sh = Math.max(1e-6, t1 - t0);
+  let kx = rw / sw, ky = rh / sh; if (U.aspect) kx = ky = Math.min(kx, ky);
+  const ox = rx + (rw - sw * kx) / 2, oy = ry + (rh - sh * ky) / 2, map = new Map(vs.map((v, i) => [v, c[i]]));
+  uvEdit((x, y, v) => { const [s, t] = map.get(v); return [ox + (s - s0) * kx, oy + (t - t0) * ky]; }, faces);
+});
+// ---- pack islands
+$('uvPack').onclick = () => {
+  if (!nF) return;
+  const W = atlas.width, H = atlas.height, pad = Math.max(0, +$('packPad').value || 0), find = islandFind(), isl = new Map();
+  for (let f = 0; f < nF; f++) { const r = find(IDX[f * 3]); const it = isl.get(r) || isl.set(r, { faces: [], vs: new Set() }).get(r); it.faces.push(f); for (let k = 0; k < 3; k++) it.vs.add(IDX[f * 3 + k]); }
+  const items = [...isl.values()].map((it) => { const b = uvBounds(it.faces); return { ...it, x0: b.x0, y0: b.y0, w: Math.max(1, b.x1 - b.x0), h: Math.max(1, b.y1 - b.y0) }; }).sort((a, b) => b.h - a.h);
+  const shelf = (k) => {
+    let x = pad, y = pad, rowH = 0;
+    for (const it of items) {
+      const w = it.w * k, h = it.h * k; if (w + 2 * pad > W) return false;
+      if (x + w + pad > W) { x = pad; y += rowH + pad; rowH = 0; }
+      if (y + h + pad > H) return false;
+      it.nx = x; it.ny = y; x += w + pad; rowH = Math.max(rowH, h);
+    } return true;
+  };
+  let k = 1, ok = shelf(k); for (let i = 0; i < 120 && !ok; i++) { k *= 0.97; ok = shelf(k); }
+  if (!ok) return flash('Could not pack — try a larger atlas');
+  snapshot();
+  const old = UV.slice();
+  for (const it of items) for (const v of it.vs) { UV[v * 2] = ((old[v * 2] * W - it.x0) * k + it.nx) / W; UV[v * 2 + 1] = ((old[v * 2 + 1] * H - it.y0) * k + it.ny) / H; }
+  geo.attributes.uv.needsUpdate = true;
+  carryTexture(old, Array.from({ length: nF }, (_, f) => f), true);
+  drawUV(); scheduleMeasure(); scheduleSave();
+  flash(`Packed ${items.length} islands${k < 1 ? ` (scaled to ${Math.round(k * 100)}%)` : ''}`);
+};
+// ---- UV view interaction
+const UVHINT = { select: 'Tap a face to pick its island (untick “Whole island” for a single face). Drag a box to pick faces. The faces are selected in 3D too.',
+  move: 'Drag to slide the selected faces’ UVs. The texture slides across the model (unless “Move the pixels too” is on).',
+  rotate: 'Drag around the dashed box centre. Hold Shift for 15° steps.', scale: 'Drag away from / towards the dashed box centre.', hand: 'Drag to scroll the atlas when zoomed in.' };
+function setUVTool(t) {
+  uvTool = t; $$('#utools button, [data-u="hand"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.u === t)));
+  $('uvHint').textContent = UVHINT[t]; av.style.cursor = t === 'select' ? 'crosshair' : t === 'hand' ? 'grab' : 'move';
+}
+$$('[data-u]').forEach((b) => b.onclick = () => setUVTool(b.dataset.u));
+[['uvIsland', 'island'], ['uvAdd', 'add'], ['uvSnap', 'snapPx'], ['uvCarry', 'carry'], ['uvAspect', 'aspect']].forEach(([id, k]) => $(id).onchange = (e) => { U[k] = e.target.checked; });
+const cssXY = (e) => { const r = av.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function uvDown(e) {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const { x, y } = atlasXY(e);
+  if (uvTool === 'hand') { avDrag = { x: e.clientX, y: e.clientY, sl: $('atlasWrap').scrollLeft, st: $('atlasWrap').scrollTop }; av.setPointerCapture(e.pointerId); return; }
+  av.setPointerCapture(e.pointerId);
+  if (uvTool === 'select') { uvg = { t: 'select', x, y, c: cssXY(e), box: false, add: U.add || e.shiftKey }; return; }
+  const faces = targetFaces(); if (!faces.length) { flash(NEEDFACES); return; }
+  snapshot();
+  const b = uvBounds(faces);
+  uvg = { t: uvTool, x, y, vs: [...targetVerts(faces)], start: UV.slice(), cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, moved: false };
+}
+function uvMove(e) {
+  if (avDrag) { const w = $('atlasWrap'); w.scrollLeft = avDrag.sl - (e.clientX - avDrag.x); w.scrollTop = avDrag.st - (e.clientY - avDrag.y); return; }
+  if (!uvg) return;
+  const { x, y } = atlasXY(e);
+  if (uvg.t === 'select') {
+    const c = cssXY(e); if (!uvg.box && Math.hypot(c.x - uvg.c.x, c.y - uvg.c.y) < 5) return; uvg.box = true;
+    Object.assign($('uvBox').style, { display: 'block', left: Math.min(c.x, uvg.c.x) + 'px', top: Math.min(c.y, uvg.c.y) + 'px', width: Math.abs(c.x - uvg.c.x) + 'px', height: Math.abs(c.y - uvg.c.y) + 'px' });
+    return;
+  }
+  uvg.moved = true; const W = atlas.width, H = atlas.height, { cx, cy } = uvg; let fn;
+  if (uvg.t === 'move') { let dx = x - uvg.x, dy = y - uvg.y; if (U.snapPx) { dx = Math.round(dx); dy = Math.round(dy); } fn = (px, py) => [px + dx, py + dy]; }
+  else if (uvg.t === 'rotate') { let a = Math.atan2(y - cy, x - cx) - Math.atan2(uvg.y - cy, uvg.x - cx); if (e.shiftKey) a = Math.round(a / (Math.PI / 12)) * Math.PI / 12; fn = rot(a, cx, cy); }
+  else fn = scl(Math.max(0.05, Math.hypot(x - cx, y - cy) / Math.max(1, Math.hypot(uvg.x - cx, uvg.y - cy))), cx, cy);
+  for (const v of uvg.vs) { const [nx, ny] = fn(uvg.start[v * 2] * W, uvg.start[v * 2 + 1] * H); UV[v * 2] = nx / W; UV[v * 2 + 1] = ny / H; }
+  geo.attributes.uv.needsUpdate = true; drawUV();
+}
+function uvUp(e) {
+  avDrag = null; if (!uvg) return;
+  const g = uvg; uvg = null; $('uvBox').style.display = 'none';
+  if (e.type === 'pointercancel') { if (g.t !== 'select') { UV.set(g.start); geo.attributes.uv.needsUpdate = true; popUndo(); drawUV(); } return; }
+  if (g.t === 'select') {
+    const { x, y } = atlasXY(e), W = atlas.width, H = atlas.height;
+    if (g.box) {
+      const lx = Math.min(x, g.x), hx = Math.max(x, g.x), ly = Math.min(y, g.y), hy = Math.max(y, g.y), fl = [];
+      for (let f = 0; f < nF; f++) { let cx = 0, cy = 0; for (let k = 0; k < 3; k++) { cx += UV[IDX[f * 3 + k] * 2] * W / 3; cy += UV[IDX[f * 3 + k] * 2 + 1] * H / 3; } if (cx >= lx && cx <= hx && cy >= ly && cy <= hy) fl.push(f); }
+      return fl.length || g.add ? setFaceSelection(fl, g.add) : (sel.fill(0), selChanged());
+    }
+    const f = faceAt(g.x, g.y);
+    if (f < 0) { if (!g.add) { sel.fill(0); selChanged(); } return; }
+    if (U.island) { const find = islandFind(); setFaceSelection(facesOfIslands(new Set([find(IDX[f * 3])]), find), g.add); } else setFaceSelection([f], g.add);
+    return;
+  }
+  if (!g.moved) { popUndo(); return; }
+  if (U.carry) carryTexture(g.start, facesTouching(g.vs));
+  drawUV(); scheduleMeasure(); scheduleSave();
+}
 
 // =====================================================================================================================
 // view
@@ -1216,7 +1471,8 @@ $('restoreBtn').onclick = restore;
 $$('#tabs button').forEach((b) => b.onclick = () => {
   $$('#tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
   $$('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
-  if (b.dataset.tab === 'paint') requestAnimationFrame(drawUV);
+  curTab = b.dataset.tab;
+  if (curTab === 'paint' || curTab === 'uv') { $('slot-' + curTab).appendChild($('atlasBlock')); setUVTool(uvTool); requestAnimationFrame(drawUV); }
 });
 $('openBtn').onclick = () => $('fileIn').click();
 $('fileIn').onchange = async (e) => { const f = e.target.files[0]; if (f) await loadBuffer(await f.arrayBuffer(), f.name.replace(/\.glb$/i, '')); e.target.value = ''; };
@@ -1239,7 +1495,7 @@ addEventListener('keydown', (e) => {
 
 let manifest = [];
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
-resize(); setTool('orbit'); setPTool('brush'); applyShade(); updateUndoUI();
+resize(); setTool('orbit'); setPTool('brush'); setUVTool('select'); applyShade(); updateUndoUI();
 try {
   manifest = await (await fetch('assets/manifest.json')).json();
   $('assetSel').innerHTML = manifest.map((m, i) => `<option value="${i}">${m.name}</option>`).join('');

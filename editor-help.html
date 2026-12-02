@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prop Editor Cheat Sheet</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2126; --line:#343941; --fg:#e8eaed; --dim:#9aa0a6; --accent:#6ea8fe; --good:#6fcf97; --warn:#f2b54a; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f7f9; --card:#fff; --line:#d9dde3; --fg:#1b1f24; --dim:#5d6671; --accent:#1a63d6; --good:#1f8a4c; --warn:#a86a00; } }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui, sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:0 16px 80px; }
+  header { padding:28px 0 8px; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  h2 { margin:34px 0 10px; font-size:19px; padding-top:6px; border-top:1px solid var(--line); }
+  h3 { margin:18px 0 4px; font-size:15px; }
+  p { margin:6px 0; }
+  .lead { color:var(--dim); margin:0 0 14px; }
+  nav { position:sticky; top:0; z-index:5; background:var(--bg); padding:8px 0; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  nav a { color:var(--fg); text-decoration:none; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:3px 11px; font-size:13px; }
+  nav a:hover { border-color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
+  .tip { border-left:3px solid var(--good); } .warn { border-left:3px solid var(--warn); }
+  kbd, code { font:12.5px ui-monospace, monospace; background:rgba(127,127,127,.18); border-radius:4px; padding:1px 5px; }
+  kbd { border:1px solid var(--line); border-bottom-width:2px; }
+  ol, ul { margin:6px 0; padding-left:22px; } li { margin:3px 0; }
+  table { width:100%; border-collapse:collapse; margin:8px 0; font-size:14px; }
+  th, td { text-align:left; vertical-align:top; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  td:first-child { white-space:nowrap; font-weight:600; }
+  dl { margin:8px 0; } dt { font-weight:600; margin-top:8px; } dd { margin:0 0 0 0; color:var(--dim); }
+  .recipe summary { cursor:pointer; font-weight:600; padding:2px 0; }
+  details.card { padding:8px 14px; }
+  details.card[open] summary { margin-bottom:6px; }
+  @media (max-width:560px) { td:first-child { white-space:normal; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Prop Editor cheat sheet</h1>
+  <p class="lead">Keep this tab open next to <code>editor.html</code>. Everything here is undoable — press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (or the Undo button) whenever something looks wrong.</p>
+</header>
+<nav>
+  <a href="#start">Start here</a><a href="#words">Words</a><a href="#toolbar">Toolbar</a><a href="#tabs">Tabs</a>
+  <a href="#recipes">Recipes</a><a href="#keys">Keys</a><a href="#export">Export</a><a href="#trouble">Stuck?</a>
+</nav>
+
+<h2 id="start">Start here: your first edit in 6 steps</h2>
+<ol>
+  <li><b>File tab → pick an asset</b> from the list (or <i>Open .glb…</i>, or drop a file on the page).</li>
+  <li><b>Look at it.</b> Orbit by dragging (mouse) or one finger (touch). Scroll / pinch to zoom. <b>Frame</b> recentres.</li>
+  <li><b>Pick a tool</b> in the top bar: <b>Select</b> to choose dots (vertices), then <b>Move</b>, <b>Rotate</b> or <b>Scale</b> to use the coloured handles.</li>
+  <li><b>Paint tab</b> to fix the picture on the surface (colours, glare, label touch-ups).</li>
+  <li>Check the <b>File tab → Budget</b>. Stay green: under ~1200 triangles, bottom of the prop on the ground.</li>
+  <li><b>Download .glb</b> (File tab). Then see <a href="#export">Export</a> for the two commands that shrink it and add it to the gallery.</li>
+</ol>
+<div class="card tip"><b>Safe to experiment:</b> your edits autosave in this browser. If the tab closes, reopen the editor and press <i>Restore last session</i> in the File tab. The original files in <code>assets/</code> are never modified.</div>
+
+<h2 id="words">Words you'll see</h2>
+<dl>
+  <dt>Vertex</dt><dd>A corner point of the 3D shape. The little dots you select. Moving them changes the shape.</dd>
+  <dt>Face / triangle (tri)</dt><dd>A flat triangle between three vertices. The whole prop is a few hundred of these. Fewer = cheaper, blockier = more “PS2”.</dd>
+  <dt>Atlas</dt><dd>The one small picture (e.g. 256×256) that holds all the colours for the whole prop. Painting changes this picture.</dd>
+  <dt>UV</dt><dd>The map that says which part of the atlas picture sits on which face. <b>Painting changes the picture; UV tools change where the picture lands.</b></dd>
+  <dt>UV island</dt><dd>A connected patch of faces in the UV map (e.g. the front label). Islands are separate pieces of the atlas.</dd>
+  <dt>Normals</dt><dd>Invisible arrows saying which way each point faces. They decide shading. Lumpy-looking shading after sculpting? Use <i>Recompute</i>.</dd>
+  <dt>AO (ambient occlusion)</dt><dd>Baked darkening in creases, stored as vertex colour. You can see it with <i>View → AO only</i>.</dd>
+  <dt>Gizmo</dt><dd>The red/green/blue handles you drag to move, rotate or scale the selection. Red = X (left/right), green = Y (up), blue = Z (towards you).</dd>
+  <dt>Soft selection</dt><dd>Moving a few vertices also pulls their neighbours along, fading out with distance. Great for smooth bumps.</dd>
+  <dt>Mirror X / Z</dt><dd>Whatever you do to one side is copied to the opposite side. Props are centred on the origin, so mirror X keeps left and right matching.</dd>
+</dl>
+
+<h2 id="toolbar">The top toolbar</h2>
+<table>
+  <tr><th>Button</th><th>What it does</th></tr>
+  <tr><td>Orbit</td><td>Left-drag spins the view. Nothing gets selected or changed.</td></tr>
+  <tr><td>Select</td><td><b>Tap</b> a dot to pick it, or <b>drag a box</b> to pick many. Spin the view with right-drag (mouse) or two fingers (touch).</td></tr>
+  <tr><td>Move / Rotate / Scale</td><td>Shows the gizmo on the selected dots. Left-drag still spins the view; tap a dot to change the selection.</td></tr>
+  <tr><td>Paint</td><td>Left-drag paints straight onto the model with the brush chosen in the Paint tab. Two fingers / right-drag orbit.</td></tr>
+  <tr><td>Undo / Redo</td><td>Up to 60 steps, covering shape, UV and painting.</td></tr>
+  <tr><td>Frame</td><td>Centre the camera on the prop.</td></tr>
+</table>
+<p>Only dots you can see get selected, unless you tick <b>Select through</b> (Mesh tab).</p>
+
+<h2 id="tabs">The tabs</h2>
+<h3>File</h3>
+<ul>
+  <li><b>Asset</b> – switch prop. Changing prop discards unsaved edits (use Download first).</li>
+  <li><b>Atlas size</b> – 128 / 256 / 512 px. Bigger = sharper text, bigger file. <b>WebP</b> slider – lower = smaller file, blurrier.</li>
+  <li><b>Budget</b> – tris, verts, atlas, size in metres, file size. Orange/red numbers = too heavy; a message appears if the bottom isn't on the ground.</li>
+</ul>
+<h3>Mesh</h3>
+<table>
+  <tr><th>Control</th><th>Use it for</th></tr>
+  <tr><td>Replace / Add / Remove</td><td>How a new selection combines with the old one (also: <kbd>Shift</kbd> = add, <kbd>Alt</kbd> = remove).</td></tr>
+  <tr><td>All / None / Invert / Grow / Shrink</td><td>Quick selection changes. Grow adds the next ring of neighbours.</td></tr>
+  <tr><td>Snap</td><td>Gizmo moves in 5 mm steps, rotates in 15°, scales in 0.05.</td></tr>
+  <tr><td>Mirror X / Z</td><td>Edit one side, the other follows.</td></tr>
+  <tr><td>Soft + radius</td><td>Smooth falloff around the selection (radius in cm).</td></tr>
+  <tr><td>Nudge (mm)</td><td>Type exact amounts to move the selection.</td></tr>
+  <tr><td>Smooth</td><td>Relaxes the selected dots toward their neighbours. Press repeatedly. Removes lumps; also shrinks things slightly.</td></tr>
+  <tr><td>Push / Pull</td><td>Moves selected dots out of / into the surface by the mm amount (puffier or flatter).</td></tr>
+  <tr><td>Delete faces / Flip faces</td><td>Acts on faces whose <i>three</i> corners are all selected. Flip fixes faces that look see-through or dark from outside.</td></tr>
+  <tr><td>Normals · Recompute</td><td>Re-does the shading. Lower angle = more faceted, higher = smoother.</td></tr>
+  <tr><td>W / H / D</td><td>Set real-world size in metres. “Keep proportions” scales all three.</td></tr>
+  <tr><td>Flip X / Z</td><td>Mirror the whole prop. Ground + centre puts the bottom on the floor and the middle at the origin.</td></tr>
+</table>
+<h3>UV</h3>
+<p>Works on the <b>selected faces</b>. The atlas shown here highlights them in orange and draws a dashed box around them.</p>
+<table>
+  <tr><th>Control</th><th>Use it for</th></tr>
+  <tr><td>Select (tool)</td><td>Tap the atlas to select a whole island (or a single face if “Whole island” is off). Drag a box to select faces. It selects the same faces in 3D.</td></tr>
+  <tr><td>Move / Rotate / Scale (tools)</td><td>Drag in the atlas. Rotate: hold <kbd>Shift</kbd> for 15° steps.</td></tr>
+  <tr><td>Snap to pixels</td><td>Keeps moves on whole pixels so nothing blurs.</td></tr>
+  <tr><td>Move the pixels too</td><td><b>Off:</b> the picture slides across the model (use to line up a label). <b>On:</b> the model looks the same but the atlas layout changes (use to make room or enlarge something).</td></tr>
+  <tr><td>⟲ ⟳ 90°, Flip U / V</td><td>Fix sideways or mirrored text and artwork.</td></tr>
+  <tr><td>×2, ÷2, ±10%</td><td>Make the picture bigger/smaller on the faces.</td></tr>
+  <tr><td>Nudge ◀▲▼▶</td><td>Shift by an exact number of pixels.</td></tr>
+  <tr><td>Project from…</td><td>Flattens the selected faces onto the atlas as if photographed from the front, back, side, top, or the current camera.</td></tr>
+  <tr><td>Pack all islands</td><td>Tidies the whole atlas: lays every island out neatly with padding and moves the pixels with them. Look is unchanged; if things don't fit, everything shrinks a little.</td></tr>
+</table>
+<div class="card warn"><b>Careful:</b> if a vertex is shared by selected and unselected faces in the same island, the unselected faces move with it. Select the whole island (Select whole island button) if you see tearing.</div>
+<h3>Paint</h3>
+<table>
+  <tr><th>Tool</th><th>Use it for</th></tr>
+  <tr><td>Brush</td><td>Paint with the colour swatch. <i>Hard</i> = edge softness, <i>Opacity</i> = strength.</td></tr>
+  <tr><td>Erase α</td><td>Makes pixels transparent. Only useful on cut-out props like scallions.</td></tr>
+  <tr><td>Blur</td><td>Softens harsh seams, glare dots and dieline lines.</td></tr>
+  <tr><td>Clone</td><td><kbd>Alt</kbd>-click (or “Pick source”) on good-looking pixels, then paint over the bad ones.</td></tr>
+  <tr><td>Pick</td><td>Samples a colour from the atlas into the swatch.</td></tr>
+  <tr><td>Fill</td><td>Fills a connected area; “Fill tol” = how different a colour may be and still count.</td></tr>
+  <tr><td>Text</td><td>Stamps text; size is half the font px. Keep it big — small text is unreadable at 256 px.</td></tr>
+  <tr><td>Hand</td><td>Drag to scroll the atlas when zoomed (1× / 2× / 4×).</td></tr>
+  <tr><td>Adjust</td><td>Hue, saturation, lightness, contrast, black/white point, gamma, posterize. Move sliders to preview, then <b>Apply</b> (or Reset). “Selected faces only” limits it to the selection.</td></tr>
+  <tr><td>Replace colour</td><td>Pick <i>From</i> (swatch or “Pick from atlas”), choose <i>To</i>, set tolerance, press Replace.</td></tr>
+</table>
+<p>You can paint on the model (Paint tool in the top bar) or directly on the flat atlas — same result.</p>
+<h3>View</h3>
+<ul>
+  <li><b>Lit / Unlit / AO only / UV checker / Normals / Flat</b> – different ways to inspect. <i>UV checker</i> shows stretching (squares should look square) and mirrored layouts (the red square marks the atlas top-left).</li>
+  <li><b>Wire overlay, Vertices, Backfaces</b> – show the triangles / dots / back sides. <b>Nearest filter</b> = crisp PS2-style pixels (as in the gallery).</li>
+  <li><b>Camera presets</b> – Front / Back / Left / Right / Top / 3/4.</li>
+</ul>
+
+<h2 id="recipes">Recipes</h2>
+<details class="card recipe"><summary>Smooth a lumpy bottle or jar</summary>
+<ol><li>Mesh tab → <b>Select</b> tool → box-select the lumpy area.</li><li>Press <b>Smooth</b> two or three times.</li><li>Press <b>Recompute</b> (normals) with the selection still on.</li></ol></details>
+<details class="card recipe"><summary>Make the neck slimmer (or the body fatter)</summary>
+<ol><li>Tick <b>Mirror X</b> and <b>Mirror Z</b>, and <b>Soft</b> with ~4 cm radius.</li><li>Select a ring of dots around the neck (box-select with <b>Select through</b> on, so the back dots come too).</li><li><b>Scale</b> tool → drag the centre handle (uniform) or the red/blue handles. Soft selection blends the change into the shoulders.</li></ol></details>
+<details class="card recipe"><summary>Make the whole prop taller or smaller</summary>
+<p>Mesh tab → Object: type a new <b>H</b> (keep proportions ticked for uniform, untick to stretch only height). Then <b>Ground + centre</b>.</p></details>
+<details class="card recipe"><summary>Remove glare or a bright dot on the label</summary>
+<p>Paint tab → <b>Clone</b>: Alt-click clean pixels next to the spot, then paint over it with a small brush (size 3–6). For soft glare use <b>Blur</b> with low opacity.</p></details>
+<details class="card recipe"><summary>Make the colours punchier (or less washed out)</summary>
+<p>Paint tab → Adjust: raise <b>Sat</b>, a little <b>Contrast</b>, push <b>Black pt</b> up a few %. Check the preview on the model, then <b>Apply</b>. Tick “Selected faces only” to treat just one part.</p></details>
+<details class="card recipe"><summary>Change just one colour (e.g. red cap → green)</summary>
+<p>Paint tab → Replace colour: <b>Pick “From”</b> then click the red on the atlas, choose the new colour in <b>To</b>, tweak <b>Tol</b>, press <b>Replace</b>.</p></details>
+<details class="card recipe"><summary>The label text is mirrored or sideways</summary>
+<ol><li>UV tab → <b>Select</b> tool → tap the label's island in the atlas.</li><li>Press <b>Flip U</b> (mirrored left↔right) or <b>⟲/⟳ 90°</b> (sideways). Leave “Move the pixels too” <b>off</b>.</li></ol>
+<p>If the texture looks wrong afterwards, the picture is probably upside-down in the atlas itself — use Flip V.</p></details>
+<details class="card recipe"><summary>Slide a label up/down or left/right on the model</summary>
+<p>UV tab → select the island → <b>Move</b> tool (or the Nudge arrows) with “Move the pixels too” <b>off</b>. Watch the model; the picture slides over the surface.</p></details>
+<details class="card recipe"><summary>Give an important label more pixels (sharper text)</summary>
+<ol><li>UV tab → select the label's island → tick <b>Move the pixels too</b>.</li><li>Press <b>×2</b>. The label's pixels get resampled, but the atlas must have room — if it overlaps something, Undo and instead raise the atlas size (File tab → Atlas 512) or run <b>Pack all islands</b>.</li></ol></details>
+<details class="card recipe"><summary>The bottom isn't touching the ground</summary>
+<p>Mesh tab → <b>Ground + centre</b>.</p></details>
+<details class="card recipe"><summary>The file is too big</summary>
+<p>Lower triangles (Mesh tab → select &amp; delete faces you don't need such as hidden bottoms), lower atlas size or the WebP slider, then run the optimizer in <a href="#export">Export</a>.</p></details>
+
+<h2 id="keys">Keys &amp; gestures</h2>
+<table>
+  <tr><th>Do</th><th>Mouse / keyboard</th><th>Touch</th></tr>
+  <tr><td>Orbit</td><td>Left-drag (Orbit/Move/Rotate/Scale) · right-drag (Select/Paint)</td><td>One finger (same tools) · two fingers</td></tr>
+  <tr><td>Zoom</td><td>Wheel</td><td>Pinch</td></tr>
+  <tr><td>Pan</td><td>Right-drag (Orbit/Move/…), or <kbd>Ctrl</kbd>/<kbd>Shift</kbd> + drag</td><td>Two-finger drag</td></tr>
+  <tr><td>Tools</td><td><kbd>1</kbd> Orbit · <kbd>2</kbd> Select · <kbd>3</kbd> Move · <kbd>4</kbd> Rotate · <kbd>5</kbd> Scale · <kbd>6</kbd> Paint</td><td>Top bar</td></tr>
+  <tr><td>Select</td><td><kbd>A</kbd> all · <kbd>Alt</kbd>+<kbd>A</kbd> none · <kbd>I</kbd> invert · <kbd>Shift</kbd>-click add · <kbd>Alt</kbd>-click remove</td><td>Mesh tab buttons, “Add” mode</td></tr>
+  <tr><td>Undo / Redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Top bar buttons</td></tr>
+  <tr><td>Frame · Brush size</td><td><kbd>F</kbd> · <kbd>[</kbd> <kbd>]</kbd></td><td>—</td></tr>
+</table>
+
+<h2 id="export">Export: from editor to gallery</h2>
+<ol>
+  <li>File tab → set a <b>Name</b> → <b>Download .glb</b>. It lands in your Downloads folder.</li>
+  <li>Move/copy that file into the repo (e.g. <code>downloads/oyster-sauce-edit.glb</code>), then from the repo root:
+    <div class="card"><code>node tools/optimize.mjs path/to/oyster-sauce-edit.glb assets/oyster-sauce.glb</code></div>
+    This compresses it to the usual ~15–25 KB (same settings as the build scripts). Use the same output name as the old file to replace it, or a new name for a new asset.</li>
+  <li>New file? Add a line to <code>assets/manifest.json</code>: <code>{"name": "Oyster Sauce Edit", "file": "oyster-sauce-edit.glb"}</code>.</li>
+  <li>Open <code>index.html</code> (the gallery) to check it. Commit and push.</li>
+</ol>
+<div class="card warn"><b>One catch:</b> editor changes are not in the prop's <code>props/&lt;name&gt;/build.mjs</code>. If you re-run that build later, it overwrites your edited <code>.glb</code>. Keep edited files under a new name, or leave that prop's build alone.</div>
+
+<h2 id="trouble">Stuck?</h2>
+<table>
+  <tr><th>Problem</th><th>Try</th></tr>
+  <tr><td>Nothing happens when I drag</td><td>Check the tool: Select doesn't move anything; use Move/Rotate/Scale after selecting dots. The gizmo only appears when something is selected.</td></tr>
+  <tr><td>I can't select dots at the back</td><td>Tick <b>Select through</b> (Mesh tab).</td></tr>
+  <tr><td>A crack opened in the surface</td><td>Undo. Cracks usually mean dots on a seam were moved separately — select with a box so seam dots come together, or use Soft + Mirror.</td></tr>
+  <tr><td>The shading looks wrong after moving things</td><td>Mesh tab → <b>Recompute</b> normals. If a face looks dark/transparent from outside, select it and <b>Flip faces</b>.</td></tr>
+  <tr><td>The texture slid when I only wanted to change the layout</td><td>Undo, tick <b>Move the pixels too</b>, repeat.</td></tr>
+  <tr><td>Brush paints in the wrong place on the model</td><td>It paints where the faces' UVs point. Check the UV tab's atlas: islands overlapping each other share pixels.</td></tr>
+  <tr><td>Page was closed / crashed</td><td>File tab → <b>Restore last session</b>.</td></tr>
+  <tr><td>Blank page or “failed to load”</td><td>Serve the repo over HTTP (<code>python3 -m http.server</code> in the repo root), then open <code>http://localhost:8000/editor.html</code>. <code>file://</code> doesn't work.</td></tr>
+</table>
+
+<h2>Not in the editor yet</h2>
+<p>Ambient-occlusion rebake / vertex painting, adding new geometry (extrude, loop cuts, new boxes), and cylindrical or box UV projection. For those, adjust the prop's <code>build.mjs</code> and rebuild.</p>
+</div>
+</body>
+</html>
