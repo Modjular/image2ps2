@@ -42,7 +42,7 @@ for (const [i, m] of manifest.entries()) {
     await page.waitForTimeout(1200)   // lets the lazy thumbnails finish;
     shots.push(await page.screenshot());
   }
-  const atlas = await sharp(path.join(root, 'props', dir, 'atlas.png')).resize(390, 390, { kernel: 'nearest' }).toBuffer();
+  const atlas = await sharp(path.join(root, 'props', dir, 'atlas.png')).resize(390, 390, { kernel: 'nearest', fit: 'contain', background: '#222' }).toBuffer();
   const out = path.join(root, 'props', dir, 'preview.png');
   await sharp({ create: { width: 390 * 4, height: 520, channels: 3, background: '#000' } })
     .composite([...shots.map((s, k) => ({ input: s, left: 390 * k, top: 0 })), { input: atlas, left: 390 * 3, top: 0 }])

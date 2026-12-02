@@ -19,6 +19,10 @@ Copy a `props/*/build.mjs`, set crops/dims, add manifest entry with `prop`. lib.
 `lathePart(pts[[r,y]] bottom->top,segs,(u,y)=>uv)` (u=.5 faces +Z), `disc(r,y,segs,up,(x,z)=>uv)`,
 `mergeParts`, `bakeAO`, `exportGLB({name,geo,atlasPng,out})`.
 
+Photo sheets (front+back product photos on plain bg): `buildPhotoProp({name,out,dir,src,frontCell,backCell,mpp,scale,eps,segs,wobble,patch,post})`
+derives outline+centreline from edge gradients (`silhouette`), lathes it, packs both crops as atlas. ~10 lines: see `props/oyster/build.mjs`.
+`props/sheet2.jpg` = 4x2 grid (cells 256px): eggplant, tea tin, oyster, rice wine, each front|back. `patch:[[y0,y1]]` bridges clear-glass dropouts.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.
