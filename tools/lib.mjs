@@ -251,7 +251,7 @@ export function rdp(n, err, eps) {
  * front/back: silhouette() rows. Atlas rects frontRect/backRect receive the cropped photos.
  * mpp = metres per source px. Axis is vertical, front photo faces +Z, origin at the bottom centre.
  */
-export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true }) {
+export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true, capTop = false }) {
   const ext = (rows) => ({ top: rows[0].y, bot: rows[rows.length - 1].y,
     lo: Math.min(...rows.map((r) => r.l)), hi: Math.max(...rows.map((r) => r.r)) });
   const F = ext(front), B = ext(back);
@@ -264,7 +264,9 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
     return Math.max(dw, dc);
   }, eps);
   const rows = keep.map((i) => ({ y: front[i].y, r: hw(front[i]), c: wobble ? cx(front[i]) : cx0f }));
-  if (tip) { rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c }); rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c }); }
+  if (tip) {   // photo rows run top->bottom: unshift = top tip (skipped when a flat lid disc closes the top), push = bottom tip
+    if (!capTop) rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c });
+    rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c }); }
   // profile is bottom->top, so reverse (photo y grows downward)
   rows.reverse();
   const bottomY = rows[0].y, scaleB = (B.bot - B.top) / (F.bot - F.top);
@@ -287,7 +289,8 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
     }
     return g;
   };
-  return { geo: mergeParts([half(true), half(false)]), cropF: cf, cropB: cb, height: (bottomY - rows[rows.length - 1].y) * -mpp };
+  const top = rows[rows.length - 1];
+  return { geo: mergeParts([half(true), half(false)]), cropF: cf, cropB: cb, topR: top.r * mpp, topY: (bottomY - top.y) * mpp };
 }
 
 /** Per-row object extents from horizontal edge gradients (robust to soft shadows and clear glass). Absolute source px. */
@@ -322,23 +325,42 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
  * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
  */
-export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
   const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
   let front = await sil(src, frontCell); const back = await sil(src, backCell);
   if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
   for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
+  let back_ = back;
+  if (topCell) {   // flat lid disc replaces the rounded top corners: trim rows narrower than 90% of the lid width
+    const trim = (rows) => { const mx = Math.max(...rows.slice(0, 30).map((r) => r.r - r.l)); let i = 0;
+      while (i < rows.length - 1 && rows[i].r - rows[i].l < 0.9 * mx) i++; return rows.slice(i); };
+    front = trim(front); back_ = trim(back);
+  }
   const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r));
     return { x: lo - 1, y: rows[0].y, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 1 }; };
-  const cf = cropOf(front), cb = cropOf(back), rd = Math.round;
+  const cf = cropOf(front), cb = cropOf(back_), rd = Math.round;
   const frontRect = { x: 0, y: 0, w: rd(cf.w * scale), h: rd(cf.h * scale) };
   const backRect = { x: frontRect.w + 2, y: 0, w: rd(cb.w * scale), h: rd(cb.h * scale) };
-  const S = { w: backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h) };
+  let topBox = null, topRect = null;   // topCell: the top-view photo becomes a flat lid disc (no dome seams)
+  if (topCell) {
+    const t = await sil(src, topCell), lo = Math.min(...t.map((r) => r.l)), hi = Math.max(...t.map((r) => r.r));
+    topBox = { x: lo, y: t[0].y, w: hi - lo + 1, h: t.length };
+    const ts = rd(Math.max(topBox.w, topBox.h) * scale);
+    topRect = { x: backRect.x + backRect.w + 2, y: 0, w: ts, h: ts };
+  }
+  const S = { w: topRect ? topRect.x + topRect.w : backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h, topRect ? topRect.h : 0) };
   const atlas = new Atlas(S.w, S.h);
   const K = key ? [255, 0, 255] : null;
   await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K);
+  if (topRect) await atlas.crop(src, topBox, topRect, K);
   const atlasPng = await atlas.png();
   await fs.writeFile(dir + '/atlas.png', atlasPng);
-  let { geo } = photoLathe({ front, back, frontRect, backRect, S, mpp, eps, segs, wobble });
+  const lathe = photoLathe({ front, back: back_, frontRect, backRect, S, mpp, eps, segs, wobble, capTop: !!topRect });
+  let geo = lathe.geo;
+  if (topRect) {
+    const R = lathe.topR, k = 0.97;
+    geo = mergeParts([geo, disc(R, lathe.topY, segs * 2, true, (x, z) => rectUV(topRect, S, 0.5 + (x / R) * 0.5 * k, 0.5 + (z / R) * 0.5 * k))]);
+  }
   if (zScale !== 1) geo.scale(1, 1, zScale);      // flatten depth (front/side ratio, e.g. mango)
   geo = post(geo); bakeAO(geo);
   return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };

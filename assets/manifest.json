@@ -14,5 +14,9 @@
   {"name": "Scallions", "file": "scallions.glb", "prop": "scallion"},
   {"name": "Napa Cabbage", "file": "napa-cabbage.glb", "prop": "napa"},
   {"name": "Daikon", "file": "daikon-radish.glb", "prop": "daikon"},
-  {"name": "Soy Sauce", "file": "soy-sauce.glb", "prop": "soysauce"}
+  {"name": "Soy Sauce", "file": "soy-sauce.glb", "prop": "soysauce"},
+  {"name": "Black Vinegar", "file": "black-vinegar.glb", "prop": "vinegar"},
+  {"name": "Bean Curd", "file": "bean-curd-jar.glb", "prop": "beancurd"},
+  {"name": "Doubanjiang", "file": "doubanjiang-jar.glb", "prop": "doubanjiang"},
+  {"name": "Century Eggs", "file": "century-eggs.glb", "prop": "eggs"}
 ]

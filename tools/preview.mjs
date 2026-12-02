@@ -34,7 +34,8 @@ await page.route('https://cdn.jsdelivr.net/npm/three@0.160.0/**', async (route) 
 });
 
 for (const [i, m] of manifest.entries()) {
-  const dir = m.prop; if (!dir) continue;   // only entries built from props/<prop>/
+  const dir = m.prop; if (!dir || (process.env.ONLY && !process.env.ONLY.split(',').includes(dir))) continue;   // ONLY=a,b limits to those props
+    // only entries built from props/<prop>/
   const shots = [];
   for (const az of [0, 130, 250]) {
     await page.goto(`http://localhost:${port}/index.html?i=${i}&az=${az}`);

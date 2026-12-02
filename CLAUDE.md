@@ -30,6 +30,9 @@ Thin/see-through things (scallions, herbs): `buildCardProp({name,out,dir,src,fro
 (alphaMode MASK, 8 tris). Sheet 4 (`props/sheet4.jpg`, same 4x4 layout, front|side|back|top): scallion (cards), napa, daikon, soysauce (lathes).
 Watch gutters: cell crops must stay clear of the white grid lines (bottom row needs y inset ~14).
 
+Sheet 5 (`props/sheet5.jpg`): vinegar, beancurd, doubanjiang (lathes), eggs (`props/eggs/build.mjs` = pillowBox from front/back/top photos).
+`topCell` (top-view photo) adds a flat lid/cap disc to a lathe prop; used on all bottles/jars. `ONLY=a,b npm run preview` previews just those props.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.
