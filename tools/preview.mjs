@@ -39,7 +39,7 @@ for (const [i, m] of manifest.entries()) {
   for (const az of [0, 130, 250]) {
     await page.goto(`http://localhost:${port}/index.html?i=${i}&az=${az}`);
     await page.waitForFunction(() => document.getElementById('msg').textContent === '' && document.getElementById('stats').textContent, null, { timeout: 20000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(1200)   // lets the lazy thumbnails finish;
     shots.push(await page.screenshot());
   }
   const atlas = await sharp(path.join(root, 'props', dir, 'atlas.png')).resize(390, 390, { kernel: 'nearest' }).toBuffer();
