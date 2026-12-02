@@ -231,7 +231,7 @@ const SOON = [['plate', 'Plate / bowl', 'Round dishes.'], ['pot', 'Pot / pan', '
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const famOf = (key) => PRESETS[key]?.family || 'lathe';
 const SLOTDEFS = {
-  lathe: { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
+  lathe: { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, strip: { name: 'Body (glass / contents)', opt: true }, lidSide: { name: 'Lid side / rim', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
   box: { front: { name: 'Front', opt: false }, back: { name: 'Back', opt: true }, side: { name: 'Side panel (both sides)', opt: true }, top: { name: 'Top / roof', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
   produce: { front: { name: 'Front', opt: false }, back: { name: 'Back', opt: true }, leaf: { name: 'Leaf (see-through)', opt: true, alpha: true, key: true }, decA: { name: 'Sticker', opt: true, alpha: true } },
 };
@@ -272,7 +272,7 @@ function templateLayout(key) {
   } else {
     const arc = d.label.arcDeg * Math.PI / 180, lw = d.shape.R * 100 * arc, lh = d.label.H * 100; st.tmplAspect = lw / lh;
     items = [{ key: 'front', w: lw, h: lh }, { key: 'back', w: lw, h: lh }, { key: 'lid', w: Math.max(3, d.lid.R * 200), h: Math.max(3, d.lid.R * 200) },
-      { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: 14, h: 5 }, { key: 'lidSide', w: 10, h: 2 }, { key: 'plain', w: 2, h: 2 }];
+      { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: d.shape.R * 2 * Math.PI * 60, h: (d.shape.bodyH + d.shape.shoulderH + d.shape.neckH) * 60 }, { key: 'lidSide', w: d.lid.R * 2 * Math.PI * 60, h: Math.max(0.9, d.lid.H * 60) }, { key: 'plain', w: 2, h: 2 }];
   }
   return shelfLayout(items, 1024, 1024, 6);
 }
@@ -539,7 +539,8 @@ const placeholderLabel = (txt, bg) => (x, r) => {
   x.fillStyle = '#4a3b22'; x.font = `bold ${Math.max(6, r.h * 0.28)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, r.x + r.w / 2, r.y + r.h / 2);
 };
 function paintLathe(p, S, x) {
-  paintStrip(x, rectAt('strip', S), p, 1); paintLidSide(x, rectAt('lidSide', S), p);
+  if (st.slots.strip.img) { const r = rectAt('strip', S); drawSlot(x, r, st.slots.strip, { bg: p.mat.colour }); adjustRect(x, r, p.adj); } else paintStrip(x, rectAt('strip', S), p, 1);
+  if (st.slots.lidSide.img) drawSlot(x, rectAt('lidSide', S), st.slots.lidSide, { bg: p.lid.colour }); else paintLidSide(x, rectAt('lidSide', S), p);
   const bottomCol = p.mat.type === 'glass' ? (p.mat.liquid ? shade(p.mat.liquidColour, 0.8) : shade(p.mat.colour, 0.7)) : shade(p.mat.colour, 0.75);
   x.fillStyle = bottomCol; const pr = rectAt('plain', S); x.fillRect(pr.x, pr.y, pr.w, pr.h);
   const lc = lidColour(p);
@@ -827,7 +828,7 @@ function tileMeta(p) {
   if (f === 'lathe') {
     const li = labelInfo(p);
     Object.assign(M, { front: { label: 'FRONT LABEL', size: [p.shape.R * li.arc * 100, li.H * 100], col: BLUE, foot: '← wraps around the bottle, left to right →' }, back: { label: 'BACK LABEL (optional)', size: [p.shape.R * li.arc * 100, li.H * 100], col: GREEN, foot: '← seen from behind →' },
-      lid: { label: 'LID TOP (optional)', size: [p.lid.R * 200, p.lid.R * 200], col: ORANGE, corner: '▲ BACK of lid', circle: true }, decA: { label: 'DECAL A', size: [3, 3], col: PINK }, decB: { label: 'DECAL B', size: [5, 2.5], col: LILAC }, strip: { gen: true, note: '(made for you — leave empty)' }, lidSide: gen, plain: gen });
+      lid: { label: 'LID TOP (optional)', size: [p.lid.R * 200, p.lid.R * 200], col: ORANGE, corner: '▲ BACK of lid', circle: true }, decA: { label: 'DECAL A', size: [3, 3], col: PINK }, decB: { label: 'DECAL B', size: [5, 2.5], col: LILAC }, strip: { label: 'BODY (optional)', size: [p.shape.R * 2 * Math.PI * 100, (p.shape.bodyH + p.shape.shoulderH + p.shape.neckH) * 100], col: '#cfe3ee', foot: 'wraps all the way round; front is in the middle' }, lidSide: { label: 'LID SIDE (optional)', size: [p.lid.R * 2 * Math.PI * 100, p.lid.H * 100], col: '#f1dcc0', corner: '▲ top of lid' }, plain: gen });
   } else if (f === 'box') {
     const sh = p.shape, { gab, RH } = boxDims(sh);
     Object.assign(M, { front: { label: 'FRONT', size: [sh.W * 100, sh.H * 100], col: BLUE, foot: '← left … right →' }, back: { label: 'BACK (optional)', size: [sh.W * 100, sh.H * 100], col: GREEN, foot: '← as seen from behind →' },
@@ -882,7 +883,7 @@ function updatePrompt() {
   const what = $('what').value.trim() || `a ${PRESETS[st.key]?.name.toLowerCase() || 'prop'}`, f = st.key ? fam() : 'lathe', end = ' Remove all guide text and dashed lines. No 3D, no perspective, no mock-up, no shadows. 1024x1024 square.';
   $('prompt').value = f === 'box' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT and BACK: the printed faces of the box, flat colours, bold readable text, background colour all the way to the edge. SIDE PANEL: the narrow side printing (any triangle at the top is the roof gable, keep it plain). ROOF / TOP: top-down view of the lid, plain colour with small print.${end}`
     : f === 'produce' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every box in exactly the same position and size. FRONT VIEW and BACK VIEW: the fruit/vegetable seen straight on, orthographic, flat studio lighting, it fills the white outline edge to edge. LEAF: a single leaf, tip pointing up, on a plain flat background colour. STICKER: a small round product sticker.${end}`
-    : `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, bold readable text, flat colours. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap.${end}`;
+    : `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, bold readable text, flat colours. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap. BODY (optional): the container itself, unrolled flat, front in the middle: glass with its contents, or plain tinted body, highlights painted in. LID SIDE (optional): the rim of the cap, unrolled flat.${end}`;
 }
 $('what').oninput = updatePrompt; $('copyPrompt').onclick = () => { navigator.clipboard?.writeText($('prompt').value).then(() => toast('Prompt copied'), () => { $('prompt').select(); toast('Select + copy the text'); }); };
 
@@ -897,7 +898,7 @@ async function useSheet(file) {
       const r = st.layout[k], ins = Math.min(r.w, r.h) * 0.015 + 3;
       const cx = Math.round((r.x + ins) * f), cy = Math.round((r.y + ins) * f), cw = Math.max(2, Math.round((r.w - ins * 2) * f)), ch = Math.max(2, Math.round((r.h - ins * 2) * f));
       const sub = await createImageBitmap(bm, cx, cy, cw, ch); const slot = newSlot(); slot.img = sub; slot.img = slotDefs()[k].key && !hasAlpha(sub) ? keyOut(sub) : sub; slot.alpha = slotDefs()[k].alpha ? hasAlpha(slot.img) : false; st.slots[k] = slot;
-      if (k === 'back') { const flat = isFlat(sub); if (flat) { st.slots.back = newSlot(); } }
+      if (['back', 'strip', 'lidSide'].includes(k) && isFlat(sub)) st.slots[k] = newSlot();
       if (slotDefs()[k].alpha && isFlat(sub, true)) st.slots[k] = newSlot();
     }
     toast('Sheet sliced into pieces ✓');
@@ -1018,11 +1019,13 @@ function buildControls() {
   // Lid
   b = group('Lid');
   check(b, 'Has a lid', p.lid, 'on', () => { st.aoCol = null; });
+  if (st.slots.lidSide.img) { const n3 = document.createElement('div'); n3.className = 'hint warn'; n3.textContent = 'Your lid-side art replaces the generated rim, so the lid colour only affects the lid top.'; b.appendChild(n3); }
   seg(b, 'Style', [['flat', 'Flat cap'], ['dome', 'Dome cap'], ['cork', 'Cork']], () => p.lid.style, (v) => { p.lid.style = v; st.aoCol = null; rebuild(); });
   slider(b, 'Lid width', p.lid, 'R', 0.004, 0.09, 0.0005, ' cm', 100); slider(b, 'Lid height', p.lid, 'H', 0.002, 0.08, 0.0005, ' cm', 100);
   const lc = colour(b, 'Lid colour', p.lid, 'colour', () => { p.lid.auto = false; }); const ac = check(b, 'Match the lid-top art colour', p.lid, 'auto');
   // Material
   b = group('Material & contents', true);
+  if (st.slots.strip.img) { const n2 = document.createElement('div'); n2.className = 'hint warn'; n2.textContent = 'You supplied body art, so the glass tint, shine and contents settings below no longer change the body. Remove the body piece in step 3 to use them.'; b.appendChild(n2); }
   seg(b, 'What is it made of?', [['glass', 'Glass'], ['plastic', 'Plastic'], ['metal', 'Metal'], ['ceramic', 'Ceramic'], ['matte', 'Matte']], () => p.mat.type, (v) => { p.mat.type = v; st.aoCol = null; buildControls(); rebuild(); });
   colour(b, p.mat.type === 'glass' ? 'Glass tint' : 'Colour', p.mat, 'colour'); slider(b, 'Shine', p.mat, 'shine', 0, 1, 0.01);
   if (p.mat.type === 'glass') { check(b, 'Show contents (liquid / food) inside', p.mat, 'liquid', () => buildControls()); if (p.mat.liquid) { colour(b, 'Contents colour', p.mat, 'liquidColour'); slider(b, 'Fill level', p.mat, 'level', 0.05, 1, 0.01); } }
