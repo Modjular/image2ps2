@@ -349,7 +349,7 @@ function addPatch(M, tag, pts, nrm, uD, d, ymax, seg, zs = 1) {
       const nz = n.r * c / zs, nl = Math.hypot(n.r * s, n.y, nz) || 1;
       return M.vert(`${tag}|${jj}|${cc}`, [(r + off * n.r) * s, y + off * n.y, (r + off * n.r) * c * zs], [n.r * s / nl, n.y / nl, nz / nl], uD(cc / cols, jj / rows));
     };
-    const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1); M.tri(a1, c1, b1); M.tri(c1, d1, b1);
+    const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1), n = [M.nor[a1 * 3], M.nor[a1 * 3 + 1], M.nor[a1 * 3 + 2]]; M.triN(a1, c1, b1, n); M.triN(c1, d1, b1, n);   // wound to face outwards
   }
 }
 const rUV = (S) => (name) => { const r = rectAt(name, S); return (fu, fv) => [(r.x + 0.5 + clamp(fu, 0, 1) * (r.w - 1)) / S, (r.y + 0.5 + clamp(fv, 0, 1) * (r.h - 1)) / S]; };
@@ -574,6 +574,15 @@ function keyOut(bm) {
   while (stack.length) { const j = stack.pop(), i = stack.pop(); d[px(i, j) + 3] = 0; push(i + 1, j); push(i - 1, j); push(i, j + 1); push(i, j - 1); }
   let gone = 0; for (let i = 3; i < d.length; i += 4) if (!d[i]) gone++;
   if (gone > d.length / 4 * 0.93) return bm;    // it was probably all one colour: keep it
+  x.putImageData(im, 0, 0); return c;
+}
+/** clear the region of similar colour around pixel (fx,fy) (0..1 of the picture) -> canvas with alpha */
+function floodClear(bm, fx, fy, tol) {
+  const sc = Math.min(1, 512 / Math.max(bm.width, bm.height)), w = Math.max(2, Math.round(bm.width * sc)), h = Math.max(2, Math.round(bm.height * sc)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(bm, 0, 0, w, h); const im = x.getImageData(0, 0, w, h), d = im.data, sx = clamp(Math.floor(fx * w), 0, w - 1), sy = clamp(Math.floor(fy * h), 0, h - 1), o0 = (sy * w + sx) * 4, bg = [d[o0], d[o0 + 1], d[o0 + 2]];
+  const seen = new Uint8Array(w * h), stack = [sx, sy], ok = (i, j) => { if (i < 0 || j < 0 || i >= w || j >= h || seen[j * w + i]) return false; const o = (j * w + i) * 4; return d[o + 3] > 0 && Math.hypot(d[o] - bg[0], d[o + 1] - bg[1], d[o + 2] - bg[2]) <= tol; };
+  seen[sy * w + sx] = 1;
+  while (stack.length) { const j = stack.pop(), i = stack.pop(); d[(j * w + i) * 4 + 3] = 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (ok(a, b)) { seen[b * w + a] = 1; stack.push(a, b); } }
   x.putImageData(im, 0, 0); return c;
 }
 const ink = (hex) => { const [r, g, b] = hex2rgb(hex); return r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#2a2a2a' : '#f5f5f5'; };
@@ -901,6 +910,8 @@ function renderSlots() {
       <div class="row"><button data-a="up">${s.img ? 'Replace' : 'Upload'}</button><button data-a="adj" ${s.img ? '' : 'disabled'}>Crop</button><button data-a="rm" ${s.img ? '' : 'disabled'}>Remove</button><input type="file" accept="image/*" hidden></div>
       <div class="adj"><label>Fit</label><select data-f="fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit inside</option><option value="stretch">Stretch</option></select>
       <label>Zoom</label><input type="range" data-f="zoom" min="0.5" max="3" step="0.01"><label>Left / right</label><input type="range" data-f="ox" min="-0.5" max="0.5" step="0.005"><label>Up / down</label><input type="range" data-f="oy" min="-0.5" max="0.5" step="0.005">
+      ${meta.alpha ? `<div class="bgx"><label>Remove background: tap a background pixel</label><canvas class="pick" style="width:100%;max-height:140px;cursor:crosshair;background:repeating-conic-gradient(#2a2d33 0 25%, #1a1c20 0 50%) 0 0/14px 14px;border-radius:6px;object-fit:contain"></canvas>
+      <label>Tolerance</label><input type="range" class="tol" min="5" max="150" value="45"><div class="row"><button data-a="undobg" disabled>Restore original</button></div></div>` : ''}
       <div class="row"><select data-f="rot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="mirror"> Mirror</label></div></div>`;
     wrap.appendChild(el);
     const cv = el.querySelector('canvas'), paint = () => { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); drawSlot(x, { x: 0, y: 0, w: cv.width, h: cv.height }, s, { placeholder: (c, rr) => { c.fillStyle = '#2a2d33'; c.fillRect(0, 0, rr.w, rr.h); c.fillStyle = '#6b7280'; c.font = '14px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('placeholder', rr.w / 2, rr.h / 2); } }); };
@@ -908,6 +919,14 @@ function renderSlots() {
     el.querySelector('[data-a=up]').onclick = () => file.click();
     file.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const bm = await loadBitmap(f); const ns = newSlot(); ns.img = meta.key && !hasAlpha(bm) ? keyOut(bm) : bm; ns.alpha = meta.alpha ? hasAlpha(ns.img) : false; st.slots[k] = ns; st.aoCol = null; renderSlots(); };
     el.querySelector('[data-a=rm]').onclick = () => { st.slots[k] = newSlot(); st.aoCol = null; renderSlots(); };
+    const pk = el.querySelector('canvas.pick');
+    if (pk && s.img) {
+      const showPick = () => { const sc = Math.min(1, 300 / Math.max(s.img.width, s.img.height)); pk.width = Math.max(2, Math.round(s.img.width * sc)); pk.height = Math.max(2, Math.round(s.img.height * sc)); const q = pk.getContext('2d'); q.clearRect(0, 0, pk.width, pk.height); q.drawImage(s.img, 0, 0, pk.width, pk.height); };
+      showPick(); const undo = el.querySelector('[data-a=undobg]'); undo.disabled = !s.orig;
+      pk.onclick = (e) => { const b = pk.getBoundingClientRect(), k2 = Math.min(b.width / pk.width, b.height / pk.height), ox = (b.width - pk.width * k2) / 2, oy = (b.height - pk.height * k2) / 2, fx = (e.clientX - b.left - ox) / (pk.width * k2), fy = (e.clientY - b.top - oy) / (pk.height * k2); if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+        s.orig ||= s.img; s.img = floodClear(s.img, fx, fy, +el.querySelector('.tol').value); s.alpha = true; st.aoCol = null; showPick(); paint(); undo.disabled = false; };
+      undo.onclick = () => { if (s.orig) { s.img = s.orig; s.orig = null; s.alpha = hasAlpha(s.img); showPick(); paint(); undo.disabled = true; } };
+    }
     el.querySelector('[data-a=adj]').onclick = () => { s._open = !s._open; el.classList.toggle('open', s._open); };
     el.querySelectorAll('[data-f]').forEach((inp) => { const f = inp.dataset.f; if (inp.type === 'checkbox') inp.checked = s[f]; else inp.value = s[f]; inp.oninput = inp.onchange = () => { s[f] = inp.type === 'checkbox' ? inp.checked : (['rot', 'zoom', 'ox', 'oy'].includes(f) ? +inp.value : inp.value); paint(); }; });
   }
