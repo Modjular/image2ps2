@@ -41,7 +41,12 @@ Undo/redo, autosave to IndexedDB. Export = WebP atlas + plain geometry; shrink w
 
 ## Easy Prop Maker (`easy_prop_maker.html`)
 Beginner wizard: pick family -> download 1024 template (layout from `templateLayout`, tiles: front/back label, lid top, decal A/B + generated glass/lid strips) -> upload sheet or pieces -> tweak (sliders, glass/plastic/metal/ceramic/matte baked into atlas, liquid level, lid, decals) -> export.
-Families built: bottle/jar family (presets jar, bottle, can, tall bottle). Placeholders for carton, produce, plate, pot, square bottle. PS2 look = opaque, baked highlights, no alpha blend (decals may be alpha-masked).
+Families (`PRESETS[k].family`, default lathe; `SLOTDEFS`/`slotDefs()` = art tiles per family; `buildGeometry`/`paintAtlas`/`tileMeta`/controls dispatch on `fam()`):
+- lathe: jar, bottle, can, tall bottle (label wrap, lid, glass/liquid).
+- box: milk, juice, cereal, small box. `buildBox` = pillow-bulge faces (`addGrid`, numeric normals) + optional gable roof/fin. Tiles: front, back, side (used both sides, includes gable triangle), top/roof (top-down; roof = back slope on top half, front slope on bottom), decals on a chosen face.
+- produce: round, egg/mango, long, root. `buildProduce` = lathe from `produceProfile` (peak/roundness/dimples), `depth` squashes z (pillow), front/back planar-projected art, optional stem lathe, drooping double-sided alpha-cutout leaf card (`keyOut` removes a plain background), sticker patch.
+Shared: Colour adjust (hue/sat/light per-pixel on art tiles), stretch warning if size drifts >14% from the template aspect.
+Placeholders (soon): plate, pot, square bottle. PS2 look = opaque, baked highlights, no alpha blend (decals may be alpha-masked).
 Own quantised GLB writer (KHR_mesh_quantization + EXT_texture_webp, ~15KB, budget 16KB). "Save project" = json with art; "Fine-tune in full editor" hands off via IndexedDB (`editor.html?restore=1`).
 Label keeps the template's aspect ratio (arc is derived from label height and radius). Code is duplicated with editor.html (AO bake, etc.), not yet a shared module.
 

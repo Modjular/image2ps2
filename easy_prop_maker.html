@@ -34,6 +34,7 @@
   .card img { width:100%; aspect-ratio:1; object-fit:contain; background:#14161a; border-radius:10px; display:block; }
   .card b { display:block; margin-top:6px; } .card span { color:var(--dim); font-size:12.5px; display:block; line-height:1.3; }
   .card.soon { opacity:.5; } .card.soon b::after { content:" · soon"; color:var(--warn); font-weight:400; font-size:12px; }
+  .ghead { grid-column:1/-1; margin:14px 0 0 !important; }
   h3 { margin:20px 0 6px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
   .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:7px 0; }
   .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:10px 0; }
@@ -108,7 +109,7 @@
         <div class="row"><button id="dlTmplBlank">Download blank layout (no text)</button></div>
         <h3>How to use it</h3>
         <ol class="how">
-          <li>Download the template. The coloured boxes are the pieces: <b>front label</b>, optional <b>back label</b>, <b>lid top</b> and two optional <b>decal</b> spots.</li>
+          <li>Download the template. The coloured boxes are the pieces (front, optional back, lid / roof / leaf, and optional <b>decal</b> spots).</li>
           <li>Ask your image tool to <b>redraw the whole sheet</b> with real artwork in each box, keeping the boxes in the same places. Or draw each piece separately — step 3 lets you upload pieces one by one.</li>
           <li>Extend colours <b>all the way to the box edge</b>; keep important text inside the dashed line.</li>
           <li>No transparent corners needed, except on decals (see step 3).</li>
@@ -204,10 +205,39 @@ const PRESETS = {
     mat: { type: 'glass', colour: '#2f5a33', shine: 0.6, liquid: false, liquidColour: '#5a1f2a', level: 0.85 },
     label: { H: 0.095, y: 0.45, arcDeg: 165, back: false } },
 };
-const SOON = [['carton', 'Carton / box', 'Milk, juice, cereal, boxes.'], ['produce', 'Fruit & veg', 'Round or long. Mango, eggplant, apples.'],
-  ['plate', 'Plate / bowl', 'Round dishes.'], ['pot', 'Pot / pan', 'Body plus handle.'], ['square', 'Square bottle', 'Square body, round lid. Spices, 1 L bottles.']];
+Object.assign(PRESETS, {
+  milk: { family: 'box', group: 'Cartons & boxes', name: 'Milk carton', desc: 'Gable roof with a pour fin.',
+    shape: { W: 0.07, H: 0.15, D: 0.07, gable: true, roofH: 0.03, fin: 0.012, puff: 0.0015 }, mat: { type: 'plastic', colour: '#f2efe6', shine: 0.3 } },
+  juice: { family: 'box', group: 'Cartons & boxes', name: 'Juice carton', desc: 'Slim carton with a small roof.',
+    shape: { W: 0.06, H: 0.19, D: 0.04, gable: true, roofH: 0.025, fin: 0.01, puff: 0.001 }, mat: { type: 'plastic', colour: '#f0b43c', shine: 0.3 } },
+  cereal: { family: 'box', group: 'Cartons & boxes', name: 'Cereal box', desc: 'Tall flat-topped box.',
+    shape: { W: 0.19, H: 0.28, D: 0.07, gable: false, roofH: 0.02, fin: 0.008, puff: 0.002 }, mat: { type: 'matte', colour: '#d9482f', shine: 0.2 } },
+  smallbox: { family: 'box', group: 'Cartons & boxes', name: 'Small box', desc: 'Tea, medicine, snacks, tins.',
+    shape: { W: 0.09, H: 0.06, D: 0.06, gable: false, roofH: 0.02, fin: 0.008, puff: 0 }, mat: { type: 'matte', colour: '#3b7a57', shine: 0.2 } },
+  round: { family: 'produce', group: 'Fruit & veg', name: 'Round', desc: 'Apple, tomato, orange, onion.',
+    shape: { H: 0.08, R: 0.04, depth: 1, peak: 0.5, pb: 0.62, pt: 0.62, dimT: 0.06, dimB: 0.02, seg: 16, rings: 8 }, mat: { type: 'plastic', colour: '#c93a2b', shine: 0.5 },
+    stem: { on: true, R: 0.0025, H: 0.018, colour: '#5a3b1e' }, leaf: { on: true, size: 0.045, width: 0.028, tilt: 35, turn: 30, droop: 45 } },
+  egg: { family: 'produce', group: 'Fruit & veg', name: 'Egg / mango', desc: 'Flattened and lopsided. Mango, lemon, pear.',
+    shape: { H: 0.12, R: 0.042, depth: 0.62, peak: 0.4, pb: 0.6, pt: 0.5, dimT: 0, dimB: 0, seg: 16, rings: 8 }, mat: { type: 'plastic', colour: '#e8a02e', shine: 0.3 },
+    stem: { on: false, R: 0.003, H: 0.012, colour: '#4d6b2a' }, leaf: { on: true, size: 0.06, width: 0.032, tilt: 40, turn: 0, droop: 40 } },
+  long: { family: 'produce', group: 'Fruit & veg', name: 'Long', desc: 'Eggplant, zucchini, cucumber.',
+    shape: { H: 0.22, R: 0.037, depth: 1, peak: 0.3, pb: 0.58, pt: 0.9, dimT: 0, dimB: 0, seg: 16, rings: 8 }, mat: { type: 'plastic', colour: '#5b2a6e', shine: 0.55 },
+    stem: { on: true, R: 0.011, H: 0.02, colour: '#3f6b2c' }, leaf: { on: false, size: 0.05, width: 0.03, tilt: 40, turn: 0, droop: 40 } },
+  root: { family: 'produce', group: 'Fruit & veg', name: 'Root', desc: 'Carrot, daikon, parsnip. Optional leafy top.',
+    shape: { H: 0.2, R: 0.03, depth: 1, peak: 1, pb: 1.12, pt: 1, dimT: 0, dimB: 0, seg: 14, rings: 8 }, mat: { type: 'matte', colour: '#e8821f', shine: 0.15 },
+    stem: { on: false, R: 0.004, H: 0.01, colour: '#4d6b2a' }, leaf: { on: true, size: 0.08, width: 0.04, tilt: 60, turn: 0, droop: 30 } },
+});
+const SOON = [['plate', 'Plate / bowl', 'Round dishes.'], ['pot', 'Pot / pan', 'Body plus handle.'], ['square', 'Square bottle', 'Square body, round lid. Spices, 1 L bottles.']];
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const SLOTS = { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } };
+const famOf = (key) => PRESETS[key]?.family || 'lathe';
+const SLOTDEFS = {
+  lathe: { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
+  box: { front: { name: 'Front', opt: false }, back: { name: 'Back', opt: true }, side: { name: 'Side panel (both sides)', opt: true }, top: { name: 'Top / roof', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
+  produce: { front: { name: 'Front', opt: false }, back: { name: 'Back', opt: true }, leaf: { name: 'Leaf (see-through)', opt: true, alpha: true, key: true }, decA: { name: 'Sticker', opt: true, alpha: true } },
+};
+const slotDefs = (key = st.key) => SLOTDEFS[famOf(key)];
+const fam = () => famOf(st.key);
+const freshSlots = (key = st.key) => Object.fromEntries(Object.keys(slotDefs(key)).map((k) => [k, newSlot()]));
 
 const st = { step: 1, key: null, p: null, slots: {}, tmplAspect: 2, layout: null, spin: true, bg: false, aoCol: null, aoSig: '' };
 const newSlot = () => ({ img: null, fit: 'cover', zoom: 1, ox: 0, oy: 0, rot: 0, mirror: false, alpha: false });
@@ -229,10 +259,21 @@ function shelfLayout(items, AW, AH, pad) {
   } return null;
 }
 function templateLayout(key) {
-  const d = PRESETS[key], arc = d.label.arcDeg * Math.PI / 180, lw = d.shape.R * 100 * arc, lh = d.label.H * 100;
-  st.tmplAspect = lw / lh;
-  const items = [{ key: 'front', w: lw, h: lh }, { key: 'back', w: lw, h: lh }, { key: 'lid', w: Math.max(3, d.lid.R * 200), h: Math.max(3, d.lid.R * 200) },
-    { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: 14, h: 5 }, { key: 'lidSide', w: 10, h: 2 }, { key: 'plain', w: 2, h: 2 }];
+  const d = PRESETS[key], f = famOf(key); let items;
+  if (f === 'box') {
+    const sh = d.shape, RH = sh.gable && sh.roofH > 0.002 ? sh.roofH : 0, sl = Math.hypot(sh.D / 2, RH);
+    items = [{ key: 'front', w: sh.W * 100, h: sh.H * 100 }, { key: 'back', w: sh.W * 100, h: sh.H * 100 }, { key: 'side', w: sh.D * 100, h: (sh.H + RH) * 100 },
+      { key: 'top', w: sh.W * 100, h: RH ? sl * 200 : sh.D * 100 }, { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'plain', w: 2, h: 2 }];
+    st.tmplAspect = sh.W / sh.H;
+  } else if (f === 'produce') {
+    const sh = d.shape; items = [{ key: 'front', w: sh.R * 200, h: sh.H * 100 }, { key: 'back', w: sh.R * 200, h: sh.H * 100 }, { key: 'leaf', w: Math.max(3, d.leaf.width * 100), h: Math.max(4, d.leaf.size * 100) },
+      { key: 'decA', w: 4, h: 4 }, { key: 'stem', w: 2, h: 2 }, { key: 'plain', w: 2, h: 2 }];
+    st.tmplAspect = sh.R * 2 / sh.H;
+  } else {
+    const arc = d.label.arcDeg * Math.PI / 180, lw = d.shape.R * 100 * arc, lh = d.label.H * 100; st.tmplAspect = lw / lh;
+    items = [{ key: 'front', w: lw, h: lh }, { key: 'back', w: lw, h: lh }, { key: 'lid', w: Math.max(3, d.lid.R * 200), h: Math.max(3, d.lid.R * 200) },
+      { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: 14, h: 5 }, { key: 'lidSide', w: 10, h: 2 }, { key: 'plain', w: 2, h: 2 }];
+  }
   return shelfLayout(items, 1024, 1024, 6);
 }
 const rectAt = (name, S) => { const r = st.layout[name], f = S / 1024; return { x: Math.round(r.x * f), y: Math.round(r.y * f), w: Math.max(2, Math.round(r.w * f)), h: Math.max(2, Math.round(r.h * f)) }; };
@@ -273,23 +314,46 @@ function labelInfo(p) {
 class Mesher {
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.idx = []; this.cache = new Map(); }
   vert(key, p, n, uv) { let i = this.cache.get(key); if (i === undefined) { i = this.pos.length / 3; this.pos.push(...p); this.nor.push(...n); this.uv.push(...uv); this.cache.set(key, i); } return i; }
-  tri(a, b, c) { this.idx.push(a, b, c); }
+  tri(a, b, c) {
+    if (a === b || b === c || a === c) return; const P = this.pos, u = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]], v = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
+    const cx = u[1] * v[2] - u[2] * v[1], cy = u[2] * v[0] - u[0] * v[2], cz = u[0] * v[1] - u[1] * v[0]; if (cx * cx + cy * cy + cz * cz < 1e-18) return; this.idx.push(a, b, c);
+  }
+  /** triangle wound so its geometric normal faces n */
+  triN(a, b, c, n) { const P = this.pos, u = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]], v = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
+    const d = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2]; if (d < 0) this.tri(a, c, b); else this.tri(a, b, c); }
 }
-/** Lathe with per-quad regions. regionOf(thetaMid, yMid) -> id; uvOf(id, theta, y) -> [u,v] in atlas uv. */
-function addLathe(M, tag, pts, breaks, regionOf, uvOf, y0 = 0) {
+/** Lathe with per-quad regions. regionOf(thetaMid, yMid) -> id; uvOf(id, theta, y, r) -> [u,v]. zs squashes depth (z) for pillowed shapes. */
+function addLathe(M, tag, pts, breaks, regionOf, uvOf, y0 = 0, zs = 1) {
   const nrm = profileNormals(pts);
   for (let k = 0; k < breaks.length - 1; k++) for (let j = 0; j < pts.length - 1; j++) {
     const th0 = breaks[k], th1 = breaks[k + 1], reg = regionOf((th0 + th1) / 2, (pts[j].y + pts[j + 1].y) / 2);
-    const V = (jj, th, kk) => { const p = pts[jj], n = nrm[jj], s = Math.sin(th), c = Math.cos(th); return M.vert(`${tag}|${jj}|${kk}|${reg}`, [p.r * s, p.y + y0, p.r * c], [n.r * s, n.y, n.r * c], uvOf(reg, th, p.y)); };
+    const V = (jj, th, kk) => {
+      const p = pts[jj], n = nrm[jj], s = Math.sin(th), c = Math.cos(th), nz = n.r * c / zs, nl = Math.hypot(n.r * s, n.y, nz) || 1;
+      return M.vert(`${tag}|${jj}|${kk}|${reg}`, [p.r * s, p.y + y0, p.r * c * zs], [n.r * s / nl, n.y / nl, nz / nl], uvOf(reg, th, p.y, p.r));
+    };
     const a = V(j, th0, k), b = V(j + 1, th0, k), c = V(j, th1, k + 1), d = V(j + 1, th1, k + 1);
     M.tri(a, c, b); M.tri(c, d, b);
   }
 }
-function addDisc(M, tag, r, y, up, segs, uvOf) {
+function addDisc(M, tag, r, y, up, segs, uvOf, zs = 1) {
   const cI = M.vert(`${tag}|c`, [0, y, 0], [0, up ? 1 : -1, 0], uvOf(0, 0)), ring = [];
-  for (let k = 0; k <= segs; k++) { const th = (k / segs) * Math.PI * 2, x = r * Math.sin(th), z = r * Math.cos(th); ring.push(M.vert(`${tag}|${k}`, [x, y, z], [0, up ? 1 : -1, 0], uvOf(x / r, z / r))); }
+  for (let k = 0; k <= segs; k++) { const th = (k / segs) * Math.PI * 2, x = r * Math.sin(th), z = r * Math.cos(th); ring.push(M.vert(`${tag}|${k}`, [x, y, z * zs], [0, up ? 1 : -1, 0], uvOf(x / r, z / r))); }
   for (let k = 0; k < segs; k++) up ? M.tri(cI, ring[k], ring[k + 1]) : M.tri(cI, ring[k + 1], ring[k]);
 }
+/** curved sticker stuck on a lathe body (zs = depth squash) */
+function addPatch(M, tag, pts, nrm, uD, d, ymax, seg, zs = 1) {
+  const yc = lerp(0.01, ymax * 0.97, d.y), r0 = Math.max(0.01, radiusAt(pts, yc)), cols = Math.max(2, Math.ceil(d.w / (r0 * Math.PI * 2 / seg))), rows = 3, thc = d.angle * Math.PI / 180, arcA = d.w / r0;
+  for (let rj = 0; rj < rows; rj++) for (let ci = 0; ci < cols; ci++) {
+    const V = (jj, cc) => {
+      const th = thc - arcA / 2 + arcA * cc / cols, y = clamp(yc + d.h / 2 - d.h * jj / rows, 0.002, ymax), r = radiusAt(pts, y), n = normalAt(pts, nrm, y), s = Math.sin(th), c = Math.cos(th), off = 0.0009;
+      const nz = n.r * c / zs, nl = Math.hypot(n.r * s, n.y, nz) || 1;
+      return M.vert(`${tag}|${jj}|${cc}`, [(r + off * n.r) * s, y + off * n.y, (r + off * n.r) * c * zs], [n.r * s / nl, n.y / nl, nz / nl], uD(cc / cols, jj / rows));
+    };
+    const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1); M.tri(a1, c1, b1); M.tri(c1, d1, b1);
+  }
+}
+const rUV = (S) => (name) => { const r = rectAt(name, S); return (fu, fv) => [(r.x + 0.5 + clamp(fu, 0, 1) * (r.w - 1)) / S, (r.y + 0.5 + clamp(fv, 0, 1) * (r.h - 1)) / S]; };
+function finish(M, tops, extra = {}) { return { pos: Float32Array.from(M.pos), nor: Float32Array.from(M.nor), uv: Float32Array.from(M.uv), idx: Uint32Array.from(M.idx), col: new Float32Array(M.pos.length).fill(1), tops, ...extra }; }
 function breakAngles(seg, extra) {
   const base = []; for (let k = 0; k <= seg; k++) base.push(-Math.PI + (k / seg) * Math.PI * 2);
   const eps = (Math.PI * 2 / seg) * 0.3, out = [...base];
@@ -302,10 +366,10 @@ function lidProfile(lid) {
   if (lid.style === 'cork') return [{ r: R * 0.92, y: 0 }, { r: R, y: H * 0.1 }, { r: R, y: H * 0.88 }, { r: R * 0.9, y: H }];
   return [{ r: R, y: 0 }, { r: R, y: H * 0.86 }, { r: R * 0.93, y: H }];
 }
-function buildGeometry(p, S) {
+function buildLathe(p, S) {
   const sh = p.shape, li = labelInfo(p), M = new Mesher();
   const tops = sh.bodyH + sh.shoulderH + sh.neckH, pts = profileFor(sh, [li.y0, li.y1]), nrm = profileNormals(pts);
-  const ruv = (name) => { const r = rectAt(name, S); return (fu, fv) => [(r.x + 0.5 + clamp(fu, 0, 1) * (r.w - 1)) / S, (r.y + 0.5 + clamp(fv, 0, 1) * (r.h - 1)) / S]; };
+  const ruv = rUV(S);
   const uF = ruv('front'), uB = ruv('back'), uS = ruv('strip'), uL = ruv('lid'), uLS = ruv('lidSide'), uP = ruv('plain');
   const a = li.arc, ab = li.arc;
   const extra = [-a / 2, a / 2]; if (li.back) extra.push(Math.PI - ab / 2, -(Math.PI - ab / 2));
@@ -324,21 +388,93 @@ function buildGeometry(p, S) {
     addLathe(M, 'lid', lp, lb, () => 'L', (reg, th, y) => uLS((th + Math.PI) / (Math.PI * 2), 1 - y / p.lid.H), ly);
     addDisc(M, 'lidtop', lp[lp.length - 1].r, ly + p.lid.H, true, sh.seg, (x, z) => uL((x + 1) / 2, (z + 1) / 2));
   }
-  // decals: curved patches stuck on the body
-  for (const [k, tile, key] of [['A', 'decA', 'decA'], ['B', 'decB', 'decB']]) {
-    const d = p.decal[k]; if (!d.on) continue;
-    const uD = ruv(tile), r0 = pts[0].y, yc = lerp(0.01, tops * 0.97, d.y), cols = Math.max(2, Math.ceil(d.w / (Math.max(0.01, radiusAt(pts, yc)) * Math.PI * 2 / sh.seg))), rows = 3;
-    const thc = d.angle * Math.PI / 180, arcA = d.w / Math.max(0.01, radiusAt(pts, yc)), tag = 'dec' + k;
-    for (let rj = 0; rj < rows; rj++) for (let ci = 0; ci < cols; ci++) {
-      const V = (jj, cc) => {
-        const th = thc - arcA / 2 + arcA * cc / cols, y = clamp(yc + d.h / 2 - d.h * jj / rows, 0.002, tops), r = radiusAt(pts, y), n = normalAt(pts, nrm, y), s = Math.sin(th), c = Math.cos(th), off = 0.0009;
-        return M.vert(`${tag}|${jj}|${cc}`, [(r + off * n.r) * s, y + off * n.y, (r + off * n.r) * c], [n.r * s, n.y, n.r * c], uD(cc / cols, jj / rows));
-      };
-      const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1); M.tri(a1, c1, b1); M.tri(c1, d1, b1);
-    }
-  }
-  return { pos: Float32Array.from(M.pos), nor: Float32Array.from(M.nor), uv: Float32Array.from(M.uv), idx: Uint32Array.from(M.idx), col: new Float32Array(M.pos.length).fill(1), tops, li, pts };
+  for (const k of ['A', 'B']) { const d = p.decal[k]; if (d.on) addPatch(M, 'dec' + k, pts, nrm, ruv('dec' + k), d, tops, sh.seg); }
+  return finish(M, tops, { li, pts });
 }
+
+/** Grid over a parametric surface P(u,v)->[x,y,z] with numeric normals facing nExp. */
+function addGrid(M, tag, nu, nv, P, uvOf, nExp, off = 0) {
+  const e = 1e-3, N = (u, v) => {
+    const a = P(Math.min(1, u + e), v), b = P(Math.max(0, u - e), v), c = P(u, Math.min(1, v + e)), d = P(u, Math.max(0, v - e)), du = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dv = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
+    let n = [du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l);
+    return n[0] * nExp[0] + n[1] * nExp[1] + n[2] * nExp[2] < 0 ? n.map((q) => -q) : n;
+  };
+  const V = (i, j) => { const u = i / nu, v = j / nv, q = P(u, v), n = N(u, v); return M.vert(`${tag}|${i}|${j}`, [q[0] + n[0] * off, q[1] + n[1] * off, q[2] + n[2] * off], n, uvOf(u, v)); };
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = V(i, j), b = V(i + 1, j), c = V(i, j + 1), d = V(i + 1, j + 1); M.triN(a, b, c, nExp); M.triN(b, d, c, nExp); }
+}
+/** flat polygon (3 or 4 corners {p,uv}), one normal */
+function addFlat(M, tag, cs, n) {
+  const l = Math.hypot(...n), nn = n.map((q) => q / l), ids = cs.map((c, i) => M.vert(`${tag}|${i}`, c.p, nn, c.uv));
+  M.triN(ids[0], ids[1], ids[2], nn); if (ids.length === 4) M.triN(ids[1], ids[3], ids[2], nn);   // corner order: 00,10,01,11 (or a triangle)
+}
+const BOX_FACES = [['front', 'Front'], ['back', 'Back'], ['right', 'Right side'], ['left', 'Left side']];
+function boxDims(sh) { const gab = !!sh.gable && sh.roofH > 0.002; return { gab, RH: gab ? sh.roofH : 0, fin: gab ? sh.fin : 0 }; }
+function buildBox(p, S) {
+  const sh = p.shape, M = new Mesher(), { W, H, D, puff } = sh, { gab, RH, fin } = boxDims(sh), ruv = rUV(S);
+  const uF = ruv('front'), uB = ruv('back'), uS = ruv('side'), uT = ruv('top'), uP = ruv('plain'), vt0 = RH / (H + RH), nn = puff > 0.0002 ? 4 : 1;
+  const bump = (u, v) => puff * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2), sideUV = (u, v) => uS(u, vt0 + v * (1 - vt0));
+  const faces = {
+    front: { w: W, P: (u, v) => [(u - 0.5) * W, H * (1 - v), D / 2 + bump(u, v)], n: [0, 0, 1], uv: uF },
+    back: { w: W, P: (u, v) => [(0.5 - u) * W, H * (1 - v), -D / 2 - bump(u, v)], n: [0, 0, -1], uv: uB },
+    right: { w: D, P: (u, v) => [W / 2 + bump(u, v), H * (1 - v), D / 2 - u * D], n: [1, 0, 0], uv: sideUV },
+    left: { w: D, P: (u, v) => [-W / 2 - bump(u, v), H * (1 - v), -D / 2 + u * D], n: [-1, 0, 0], uv: sideUV },
+  };
+  for (const [k, f] of Object.entries(faces)) addGrid(M, k, nn, nn, f.P, f.uv, f.n);
+  addFlat(M, 'bottom', [{ p: [-W / 2, 0, -D / 2], uv: uP(.5, .5) }, { p: [W / 2, 0, -D / 2], uv: uP(.5, .5) }, { p: [-W / 2, 0, D / 2], uv: uP(.5, .5) }, { p: [W / 2, 0, D / 2], uv: uP(.5, .5) }], [0, -1, 0]);
+  if (gab) {
+    for (const sx of [1, -1]) addFlat(M, 'gable' + sx, [{ p: [sx * W / 2, H, sx * D / 2], uv: uS(0, vt0) }, { p: [sx * W / 2, H, -sx * D / 2], uv: uS(1, vt0) }, { p: [sx * W / 2, H + RH, 0], uv: uS(.5, 0) }], [sx, 0, 0]);
+    const rc = (x, y, z, u, v) => ({ p: [x, y, z], uv: uT(u, v) });
+    addFlat(M, 'roofF', [rc(-W / 2, H, D / 2, 0, 1), rc(W / 2, H, D / 2, 1, 1), rc(-W / 2, H + RH, 0, 0, .5), rc(W / 2, H + RH, 0, 1, .5)], [0, D / 2, RH]);
+    addFlat(M, 'roofB', [rc(-W / 2, H, -D / 2, 0, 0), rc(W / 2, H, -D / 2, 1, 0), rc(-W / 2, H + RH, 0, 0, .5), rc(W / 2, H + RH, 0, 1, .5)], [0, D / 2, -RH]);
+    if (fin > 0.0005) for (const sz of [1, -1]) addFlat(M, 'fin' + sz, [{ p: [-W / 2, H + RH, 0], uv: uP(.5, .5) }, { p: [W / 2, H + RH, 0], uv: uP(.5, .5) }, { p: [-W / 2, H + RH + fin, 0], uv: uP(.5, .5) }, { p: [W / 2, H + RH + fin, 0], uv: uP(.5, .5) }], [0, 0, sz]);
+  } else addGrid(M, 'top', 1, 1, (u, v) => [(u - 0.5) * W, H, (v - 0.5) * D], uT, [0, 1, 0]);
+  for (const k of ['A', 'B']) {
+    const d = p.decal[k]; if (!d.on) continue; const f = faces[d.face] || faces.front, uD = ruv('dec' + k), wf = d.w / f.w, hf = d.h / H, u0 = d.x - wf / 2, v0 = 1 - d.y - hf / 2, n = puff > 0.0002 ? 3 : 1;
+    addGrid(M, 'dec' + k, n, n, (s2, t) => f.P(clamp(u0 + wf * s2, 0, 1), clamp(v0 + hf * t, 0, 1)), uD, f.n, 0.0009);
+  }
+  return finish(M, H + RH + fin);
+}
+
+function produceProfile(sh) {
+  const n = sh.rings || 8, pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n; let rr;
+    if (sh.peak >= 0.999) rr = Math.pow(Math.sin(t * Math.PI / 2), sh.pb);
+    else rr = t <= sh.peak ? Math.pow(Math.sin(t / sh.peak * Math.PI / 2), sh.pb) : Math.pow(Math.cos((t - sh.peak) / (1 - sh.peak) * Math.PI / 2), sh.pt);
+    const wB = Math.max(0, 1 - t / 0.2), wT = Math.max(0, (t - 0.8) / 0.2);
+    pts.push({ r: Math.max(0.0006, rr * sh.R), y: t * sh.H + sh.dimB * sh.H * wB * wB - sh.dimT * sh.H * wT * wT });
+  }
+  return pts;
+}
+function addLeaf(M, base, lf, uL) {
+  const rows = 3, dx = Math.sin(lf.turn * Math.PI / 180), dz = Math.cos(lf.turn * Math.PI / 180), sx = dz, sz = -dx, seg = lf.size / rows, cur = [...base], rowsP = [{ c: [...cur], t: [0, 1, 0] }];
+  for (let i = 0; i < rows; i++) { const a = (lf.tilt - lf.droop * (i + 0.5) / rows) * Math.PI / 180, h = Math.cos(a) * seg; cur[0] += dx * h; cur[2] += dz * h; cur[1] += Math.sin(a) * seg; rowsP.push({ c: [...cur], t: [dx * Math.cos(a), Math.sin(a), dz * Math.cos(a)] }); }
+  for (const side of [1, -1]) {
+    const ids = rowsP.map((r, i) => [-1, 1].map((e) => { const t = r.t;
+      // normal = side-axis x tangent, pointing up for side=+1
+      const ax = [sx, 0, sz], nv = [ax[1] * t[2] - ax[2] * t[1], ax[2] * t[0] - ax[0] * t[2], ax[0] * t[1] - ax[1] * t[0]]; let l = Math.hypot(...nv) || 1; let nn = nv.map((q) => q / l); if (nn[1] < 0) nn = nn.map((q) => -q); nn = nn.map((q) => q * side);
+      return M.vert(`leaf${side}|${i}|${e}`, [r.c[0] + sx * e * lf.width / 2, r.c[1], r.c[2] + sz * e * lf.width / 2], nn, uL((e + 1) / 2, 1 - i / rows)); }));
+    for (let i = 0; i < rows; i++) { const nn = [0, side, 0]; M.triN(ids[i][0], ids[i][1], ids[i + 1][0], nn); M.triN(ids[i][1], ids[i + 1][1], ids[i + 1][0], nn); }
+  }
+}
+function buildProduce(p, S) {
+  const sh = p.shape, M = new Mesher(), ruv = rUV(S), uF = ruv('front'), uB = ruv('back'), uP = ruv('plain'), uSt = ruv('stem'), uL = ruv('leaf'), zs = sh.depth, flatTop = sh.peak >= 0.999;
+  const pts = produceProfile(sh), nrm = profileNormals(pts), topY = pts[pts.length - 1].y;
+  const breaks = breakAngles(sh.seg, [-Math.PI / 2, Math.PI / 2]);
+  addLathe(M, 'body', pts, breaks, (m) => (Math.abs(m) < Math.PI / 2 ? 'F' : 'B'), (reg, th, y, r) => {
+    const x = r * Math.sin(th); return reg === 'F' ? uF((x / sh.R + 1) / 2, 1 - y / sh.H) : uB((-x / sh.R + 1) / 2, 1 - y / sh.H);
+  }, 0, zs);
+  if (flatTop) addDisc(M, 'top', pts[pts.length - 1].r, topY, true, sh.seg, () => uP(.5, .5), zs);
+  let tipY = topY;
+  if (p.stem.on) {
+    const st2 = p.stem, y0 = topY - 0.002, sp = [{ r: st2.R, y: 0 }, { r: st2.R * 0.8, y: st2.H * 0.5 }, { r: st2.R * 0.6, y: st2.H }];
+    addLathe(M, 'stem', sp, breakAngles(6, []), () => 'T', () => uSt(.5, .5), y0); addDisc(M, 'stemtop', sp[2].r, y0 + st2.H, true, 6, () => uSt(.5, .5)); tipY = y0 + st2.H;
+  }
+  if (p.leaf.on) addLeaf(M, [0, tipY - 0.001, 0], p.leaf, uL);
+  const d = p.decal.A; if (d.on) addPatch(M, 'decA', pts, nrm, ruv('decA'), d, sh.H, sh.seg, zs);
+  return finish(M, Math.max(tipY, p.leaf.on ? tipY + p.leaf.size * 0.4 : tipY), { pts });
+}
+const buildGeometry = (p, S) => ({ lathe: buildLathe, box: buildBox, produce: buildProduce })[fam()](p, S);
 
 // =====================================================================================================================
 // atlas painting (generated tiles + your art)
@@ -402,22 +538,83 @@ const placeholderLabel = (txt, bg) => (x, r) => {
   x.fillStyle = bg; x.fillRect(r.x, r.y, r.w, r.h); x.strokeStyle = '#7b6a4d'; x.lineWidth = Math.max(1, r.h * 0.04); x.strokeRect(r.x + r.h * 0.06, r.y + r.h * 0.06, r.w - r.h * 0.12, r.h * 0.88);
   x.fillStyle = '#4a3b22'; x.font = `bold ${Math.max(6, r.h * 0.28)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, r.x + r.w / 2, r.y + r.h / 2);
 };
-function paintAtlas(p, S, canvas = document.createElement('canvas')) {
-  canvas.width = canvas.height = S; const x = canvas.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, S, S);
+function paintLathe(p, S, x) {
   paintStrip(x, rectAt('strip', S), p, 1); paintLidSide(x, rectAt('lidSide', S), p);
   const bottomCol = p.mat.type === 'glass' ? (p.mat.liquid ? shade(p.mat.liquidColour, 0.8) : shade(p.mat.colour, 0.7)) : shade(p.mat.colour, 0.75);
   x.fillStyle = bottomCol; const pr = rectAt('plain', S); x.fillRect(pr.x, pr.y, pr.w, pr.h);
   const lc = lidColour(p);
   drawSlot(x, rectAt('front', S), st.slots.front, { bg: '#f1e6cc', placeholder: placeholderLabel('FRONT LABEL', '#f1e6cc') });
-  shineOverlay(x, rectAt('front', S), p);
+  adjustRect(x, rectAt('front', S), p.adj); shineOverlay(x, rectAt('front', S), p);
   drawSlot(x, rectAt('back', S), st.slots.back, { bg: '#e4d7b8', placeholder: placeholderLabel('BACK LABEL', '#e4d7b8') });
-  shineOverlay(x, rectAt('back', S), p);
+  adjustRect(x, rectAt('back', S), p.adj); shineOverlay(x, rectAt('back', S), p);
   drawSlot(x, rectAt('lid', S), st.slots.lid, { bg: lc, placeholder: (c, r) => { c.fillStyle = lc; c.fillRect(r.x, r.y, r.w, r.h); c.strokeStyle = shade(lc, 0.7); c.lineWidth = Math.max(1, r.w * 0.04); c.beginPath(); c.arc(r.x + r.w / 2, r.y + r.h / 2, r.w * 0.36, 0, 7); c.stroke(); } });
   const ph = (t) => (c, r) => { c.fillStyle = '#d6453d'; c.fillRect(r.x, r.y, r.w, r.h); c.fillStyle = '#fff'; c.font = `bold ${Math.max(6, r.h * 0.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, r.x + r.w / 2, r.y + r.h / 2); };
   drawSlot(x, rectAt('decA', S), st.slots.decA, { placeholder: ph('A') }); drawSlot(x, rectAt('decB', S), st.slots.decB, { placeholder: ph('B') });
-  return canvas;
 }
-const needsMask = (p) => (p.decal.A.on && st.slots.decA.alpha) || (p.decal.B.on && st.slots.decB.alpha);
+/** hue / saturation / lightness shift applied to a finished art tile */
+function adjustRect(x, r, a) {
+  if (!a || (!a.h && !a.s && !a.l)) return; const im = x.getImageData(r.x, r.y, r.w, r.h), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue; const R = d[i] / 255, G = d[i + 1] / 255, B = d[i + 2] / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), dl = mx - mn; let h = 0, l = (mx + mn) / 2, sa = dl === 0 ? 0 : dl / (1 - Math.abs(2 * l - 1));
+    if (dl) h = mx === R ? ((G - B) / dl + 6) % 6 : mx === G ? (B - R) / dl + 2 : (R - G) / dl + 4;
+    h = ((h * 60 + a.h) % 360 + 360) % 360; sa = clamp(sa * (1 + a.s), 0, 1); l = clamp(l + a.l, 0, 1);
+    const c = (1 - Math.abs(2 * l - 1)) * sa, xx = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2, k = Math.floor(h / 60), rgb = [[c, xx, 0], [xx, c, 0], [0, c, xx], [0, xx, c], [xx, 0, c], [c, 0, xx]][k % 6];
+    d[i] = (rgb[0] + m) * 255; d[i + 1] = (rgb[1] + m) * 255; d[i + 2] = (rgb[2] + m) * 255;
+  }
+  x.putImageData(im, r.x, r.y);
+}
+/** cut a plain background out of a picture (flood fill from the border) -> canvas with alpha */
+function keyOut(bm) {
+  const sc = Math.min(1, 256 / Math.max(bm.width, bm.height)), w = Math.max(2, Math.round(bm.width * sc)), h = Math.max(2, Math.round(bm.height * sc)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(bm, 0, 0, w, h); const im = x.getImageData(0, 0, w, h), d = im.data, px = (i, j) => (j * w + i) * 4;
+  const corners = [px(1, 1), px(w - 2, 1), px(1, h - 2), px(w - 2, h - 2)], bg = [0, 1, 2].map((q) => corners.reduce((a, o) => a + d[o + q], 0) / 4), seen = new Uint8Array(w * h), stack = [];
+  const near = (o) => Math.hypot(d[o] - bg[0], d[o + 1] - bg[1], d[o + 2] - bg[2]) < 56;
+  const push = (i, j) => { if (i < 0 || j < 0 || i >= w || j >= h || seen[j * w + i] || !near(px(i, j))) return; seen[j * w + i] = 1; stack.push(i, j); };
+  for (let i = 0; i < w; i++) { push(i, 0); push(i, h - 1); } for (let j = 0; j < h; j++) { push(0, j); push(w - 1, j); }
+  while (stack.length) { const j = stack.pop(), i = stack.pop(); d[px(i, j) + 3] = 0; push(i + 1, j); push(i - 1, j); push(i, j + 1); push(i, j - 1); }
+  let gone = 0; for (let i = 3; i < d.length; i += 4) if (!d[i]) gone++;
+  if (gone > d.length / 4 * 0.93) return bm;    // it was probably all one colour: keep it
+  x.putImageData(im, 0, 0); return c;
+}
+const ink = (hex) => { const [r, g, b] = hex2rgb(hex); return r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#2a2a2a' : '#f5f5f5'; };
+const placeholderBox = (txt, col) => (x, r) => {
+  x.fillStyle = col; x.fillRect(r.x, r.y, r.w, r.h); x.fillStyle = shade(col, 0.82); x.fillRect(r.x, r.y + r.h * 0.78, r.w, r.h * 0.22);
+  x.strokeStyle = ink(col); x.globalAlpha = 0.5; x.lineWidth = Math.max(1, Math.min(r.w, r.h) * 0.03); x.strokeRect(r.x + r.w * 0.07, r.y + r.h * 0.05, r.w * 0.86, r.h * 0.9); x.globalAlpha = 1;
+  x.fillStyle = ink(col); x.font = `bold ${Math.max(6, Math.min(r.w * 0.2, r.h * 0.2))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, r.x + r.w / 2, r.y + r.h * 0.4);
+};
+const placeholderFruit = (col) => (x, r) => {
+  const g = x.createRadialGradient(r.x + r.w * 0.38, r.y + r.h * 0.34, 1, r.x + r.w * 0.5, r.y + r.h * 0.5, Math.max(r.w, r.h) * 0.7); g.addColorStop(0, mix(col, '#ffffff', 0.35)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, 0.62));
+  x.fillStyle = g; x.fillRect(r.x, r.y, r.w, r.h);
+};
+function leafShape(x, r, col, vein) {
+  const cx = r.x + r.w / 2, w = r.w * 0.46, t = r.y + r.h * 0.04, b = r.y + r.h * 0.96;
+  x.fillStyle = col; x.beginPath(); x.moveTo(cx, b); x.bezierCurveTo(cx - w * 2, r.y + r.h * 0.7, cx - w * 1.4, r.y + r.h * 0.22, cx, t); x.bezierCurveTo(cx + w * 1.4, r.y + r.h * 0.22, cx + w * 2, r.y + r.h * 0.7, cx, b); x.fill();
+  x.strokeStyle = vein; x.lineWidth = Math.max(1, r.w * 0.04); x.beginPath(); x.moveTo(cx, b); x.lineTo(cx, t + r.h * 0.08); x.stroke();
+}
+function paintBox(p, S, x) {
+  const col = p.mat.colour, R = (n) => rectAt(n, S), pr = R('plain'), { gab } = boxDims(p.shape);
+  x.fillStyle = shade(col, 0.75); x.fillRect(pr.x, pr.y, pr.w, pr.h);
+  const tops = { front: 'FRONT', back: 'BACK', side: 'SIDE', top: gab ? 'ROOF' : 'TOP' };
+  for (const k of ['front', 'back', 'side', 'top']) {
+    const r = R(k); drawSlot(x, r, st.slots[k], { bg: col, placeholder: placeholderBox(tops[k], k === 'top' ? shade(col, 0.9) : col) });
+    if (k === 'top' && gab && !st.slots.top.img) { x.strokeStyle = shade(col, 0.6); x.lineWidth = Math.max(1, r.h * 0.02); x.setLineDash([4, 3]); x.beginPath(); x.moveTo(r.x, r.y + r.h / 2); x.lineTo(r.x + r.w, r.y + r.h / 2); x.stroke(); x.setLineDash([]); }
+    adjustRect(x, r, p.adj); if (k !== 'top') shineOverlay(x, r, p);
+  }
+  const ph = (t) => (c, r) => { c.fillStyle = '#d6453d'; c.fillRect(r.x, r.y, r.w, r.h); c.fillStyle = '#fff'; c.font = `bold ${Math.max(6, r.h * 0.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, r.x + r.w / 2, r.y + r.h / 2); };
+  drawSlot(x, R('decA'), st.slots.decA, { placeholder: ph('A') }); drawSlot(x, R('decB'), st.slots.decB, { placeholder: ph('B') });
+}
+function paintProduce(p, S, x) {
+  const col = p.mat.colour, R = (n) => rectAt(n, S), pr = R('plain'), sr = R('stem');
+  x.fillStyle = shade(col, 0.7); x.fillRect(pr.x, pr.y, pr.w, pr.h); x.fillStyle = p.stem.colour; x.fillRect(sr.x, sr.y, sr.w, sr.h);
+  for (const k of ['front', 'back']) { const r = R(k); drawSlot(x, r, st.slots[k], { bg: col, placeholder: placeholderFruit(col) }); adjustRect(x, r, p.adj); shineOverlay(x, r, p); }
+  drawSlot(x, R('leaf'), st.slots.leaf, { placeholder: (c, r) => leafShape(c, r, '#4f8f3a', '#9ccc6a') });
+  drawSlot(x, R('decA'), st.slots.decA, { placeholder: (c, r) => { c.fillStyle = '#f2d03b'; c.beginPath(); c.arc(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) / 2, 0, 7); c.fill(); c.fillStyle = '#2a6b2a'; c.font = `bold ${Math.max(6, r.h * 0.4)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('★', r.x + r.w / 2, r.y + r.h / 2); } });
+}
+function paintAtlas(p, S, canvas = document.createElement('canvas')) {
+  canvas.width = canvas.height = S; const x = canvas.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, S, S);
+  ({ lathe: paintLathe, box: paintBox, produce: paintProduce })[fam()](p, S, x); return canvas;
+}
+const needsMask = (p) => fam() === 'produce' ? !!p.leaf.on || (p.decal.A.on && st.slots.decA.alpha) : (p.decal.A.on && st.slots.decA.alpha) || (p.decal.B.on && st.slots.decB.alpha);
 
 // =====================================================================================================================
 // ambient occlusion (same recipe as tools/lib.mjs bakeAO)
@@ -521,7 +718,7 @@ controls.addEventListener('start', () => { st.spin = false; $('spin').setAttribu
 // rebuild pipeline
 // =====================================================================================================================
 let G = null, rebuildGen = 0, aoTimer = 0, budgetTimer = 0, S_OUT = 256, QUALITY = 0.75;
-function sig(p) { return JSON.stringify([p.shape, p.lid.on, p.lid.style, p.lid.R, p.lid.H, p.label, p.decal, st.slots.back.img ? 1 : 0, p.mat.type]); }
+function sig(p) { return JSON.stringify(fam() === 'lathe' ? [p.shape, p.lid.on, p.lid.style, p.lid.R, p.lid.H, p.label, p.decal, st.slots.back.img ? 1 : 0, p.mat.type] : [p.shape, p.stem, p.leaf, p.decal]); }
 function rebuild({ quick = true } = {}) {
   if (!st.p || !st.layout) return;
   const p = st.p; G = buildGeometry(p, S_OUT); const gs = sig(p);
@@ -569,72 +766,111 @@ $('outName').oninput = () => { $('manifestLine').textContent = `{"name": "${$('o
 const thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setSize(220, 220, false);
 const thumbScene = new THREE.Scene(); thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6)); const tsun = new THREE.DirectionalLight(0xffffff, 1.4); tsun.position.set(2, 4, 3); thumbScene.add(tsun);
 const thumbCam = new THREE.PerspectiveCamera(30, 1, 0.005, 20);
-function thumbOf(geo, map) {
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: !!geo.attributes.color, color: map ? 0xffffff : 0xb4bac4, map: map || null, roughness: 0.8 })); thumbScene.add(m);
+function thumbOf(geo, map, mask) {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: !!geo.attributes.color, color: map ? 0xffffff : 0xb4bac4, map: map || null, roughness: 0.8, alphaTest: mask ? 0.5 : 0, side: mask ? THREE.DoubleSide : THREE.FrontSide })); thumbScene.add(m);
   geo.computeBoundingBox(); const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
   m.position.sub(c); m.rotation.y = -0.55; const d = r / Math.sin(THREE.MathUtils.degToRad(thumbCam.fov / 2)) * 1.05; thumbCam.position.set(0, 0.25, 1).normalize().multiplyScalar(d); thumbCam.lookAt(0, 0, 0);
   thumbR.render(thumbScene, thumbCam); const url = thumbR.domElement.toDataURL('image/png'); thumbScene.remove(m); return url;
 }
 function presetThumb(key) {
-  const prev = { key: st.key, p: st.p, layout: st.layout, asp: st.tmplAspect, slots: st.slots }; st.key = key; st.p = presetParams(key); st.layout = templateLayout(key); st.slots = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, newSlot()]));
+  const prev = { key: st.key, p: st.p, layout: st.layout, asp: st.tmplAspect, slots: st.slots }; st.key = key; st.p = presetParams(key); st.layout = templateLayout(key); st.slots = freshSlots(key);
   const g = buildGeometry(st.p, 256), cv = paintAtlas(st.p, 256), t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
   quickAO(g); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
-  const url = thumbOf(geo, t); Object.assign(st, { key: prev.key, p: prev.p, layout: prev.layout, tmplAspect: prev.asp, slots: prev.slots }); return url;
+  const url = thumbOf(geo, t, needsMask(st.p)); Object.assign(st, { key: prev.key, p: prev.p, layout: prev.layout, tmplAspect: prev.asp, slots: prev.slots }); return url;
 }
 function soonThumb(key) {
   let g;
-  if (key === 'carton') { g = new THREE.BoxGeometry(0.07, 0.2, 0.07); }
-  else if (key === 'produce') { g = new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI; return new THREE.Vector2(Math.sin(a) * 0.05 + 0.0005, -Math.cos(a) * 0.06); }), 20); }
-  else if (key === 'plate') { g = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.09, 0.015], [0.1, 0.02], [0.094, 0.02], [0.05, 0.006], [0.001, 0.006]].map(([r, y]) => new THREE.Vector2(r, y)), 24); }
+  if (key === 'plate') { g = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.09, 0.015], [0.1, 0.02], [0.094, 0.02], [0.05, 0.006], [0.001, 0.006]].map(([r, y]) => new THREE.Vector2(r, y)), 24); }
   else if (key === 'pot') { const a = new THREE.CylinderGeometry(0.06, 0.055, 0.08, 20), h = new THREE.BoxGeometry(0.07, 0.012, 0.016); h.translate(0.09, 0.02, 0); g = mergeG([a, h]); }
   else { const a = new THREE.BoxGeometry(0.06, 0.12, 0.06), b = new THREE.CylinderGeometry(0.018, 0.018, 0.03, 16); b.translate(0, 0.075, 0); g = mergeG([a, b]); }
   return thumbOf(g.index ? g : g, null);
 }
 function mergeG(list) { const pos = [], nor = [], idx = []; let vo = 0; for (const g of list) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); const ix = g.index ? [...g.index.array] : [...Array(g.attributes.position.count).keys()]; idx.push(...ix.map((i) => i + vo)); vo += g.attributes.position.count; } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); m.setIndex(idx); return m; }
-function presetParams(key) { const d = PRESETS[key]; return { shape: clone(d.shape), lid: clone(d.lid), mat: clone(d.mat), label: clone(d.label), decal: { A: { on: false, angle: 100, y: 0.7, w: 0.03, h: 0.03 }, B: { on: false, angle: -100, y: 0.45, w: 0.05, h: 0.025 } } }; }
+function presetParams(key) {
+  const d = PRESETS[key], f = famOf(key), o = {}; for (const k of ['shape', 'lid', 'mat', 'label', 'stem', 'leaf']) if (d[k]) o[k] = clone(d[k]); o.adj = { h: 0, s: 0, l: 0 };
+  o.decal = f === 'box' ? { A: { on: false, face: 'front', x: 0.75, y: 0.75, w: 0.03, h: 0.03 }, B: { on: false, face: 'right', x: 0.5, y: 0.3, w: 0.04, h: 0.02 } }
+    : { A: { on: false, angle: f === 'produce' ? 25 : 100, y: f === 'produce' ? 0.55 : 0.7, w: 0.03, h: 0.03 }, B: { on: false, angle: -100, y: 0.45, w: 0.05, h: 0.025 } };
+  return o;
+}
 function buildCards() {
-  const c = $('cards'); c.innerHTML = '';
-  for (const [key, d] of Object.entries(PRESETS)) {
+  const c = $('cards'); c.innerHTML = ''; let last = '';
+  const head = (t) => { const h = document.createElement('h3'); h.className = 'ghead'; h.textContent = t; c.appendChild(h); };
+  for (const [key, d] of Object.entries(PRESETS).sort((a, b) => ['Bottles & jars', 'Cartons & boxes', 'Fruit & veg'].indexOf(a[1].group || 'Bottles & jars') - ['Bottles & jars', 'Cartons & boxes', 'Fruit & veg'].indexOf(b[1].group || 'Bottles & jars'))) {
+    const g = d.group || 'Bottles & jars'; if (g !== last) { head(g); last = g; }
     const e = document.createElement('div'); e.className = 'card pick'; e.innerHTML = `<img alt=""><b>${d.name}</b><span>${d.desc}</span>`; c.appendChild(e);
     setTimeout(() => { try { e.querySelector('img').src = presetThumb(key); } catch (err) { console.error(err); } }, 0);
     e.onclick = () => choose(key);
   }
+  head('Coming soon');
   for (const [key, name, desc] of SOON) { const e = document.createElement('div'); e.className = 'card soon'; e.innerHTML = `<img alt=""><b>${name}</b><span>${desc}</span>`; c.appendChild(e); setTimeout(() => { try { e.querySelector('img').src = soonThumb(key); } catch (err) { console.error(err); } }, 0); }
 }
 function choose(key) {
-  st.key = key; st.p = presetParams(key); st.layout = templateLayout(key); st.slots = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, newSlot()])); st.aoCol = null; st.aoSig = '';
+  st.key = key; st.p = presetParams(key); st.layout = templateLayout(key); st.slots = freshSlots(key); st.aoCol = null; st.aoSig = '';
   $('outName').value = key + '-prop'; $('what').value = ''; updatePrompt(); go(2);
 }
 
 // ---- step 2: template
+function tileMeta(p) {
+  const f = fam(), M = {}, BLUE = '#9ec5fe', GREEN = '#b6e3c5', ORANGE = '#ffd59a', PINK = '#f5b5c8', LILAC = '#d4c1f2', gen = { gen: true };
+  if (f === 'lathe') {
+    const li = labelInfo(p);
+    Object.assign(M, { front: { label: 'FRONT LABEL', size: [p.shape.R * li.arc * 100, li.H * 100], col: BLUE, foot: '← wraps around the bottle, left to right →' }, back: { label: 'BACK LABEL (optional)', size: [p.shape.R * li.arc * 100, li.H * 100], col: GREEN, foot: '← seen from behind →' },
+      lid: { label: 'LID TOP (optional)', size: [p.lid.R * 200, p.lid.R * 200], col: ORANGE, corner: '▲ BACK of lid', circle: true }, decA: { label: 'DECAL A', size: [3, 3], col: PINK }, decB: { label: 'DECAL B', size: [5, 2.5], col: LILAC }, strip: { gen: true, note: '(made for you — leave empty)' }, lidSide: gen, plain: gen });
+  } else if (f === 'box') {
+    const sh = p.shape, { gab, RH } = boxDims(sh);
+    Object.assign(M, { front: { label: 'FRONT', size: [sh.W * 100, sh.H * 100], col: BLUE, foot: '← left … right →' }, back: { label: 'BACK (optional)', size: [sh.W * 100, sh.H * 100], col: GREEN, foot: '← as seen from behind →' },
+      side: { label: 'SIDE PANEL (used on both sides)', size: [sh.D * 100, (sh.H + RH) * 100], col: ORANGE, gableTri: gab ? RH / (sh.H + RH) : 0 },
+      top: gab ? { label: 'ROOF, seen from above', size: [sh.W * 100, Math.hypot(sh.D / 2, RH) * 200], col: '#c9e4a8', ridge: true, corner: '▲ BACK of box' } : { label: 'TOP (optional)', size: [sh.W * 100, sh.D * 100], col: '#c9e4a8', corner: '▲ BACK of box' },
+      decA: { label: 'DECAL A', size: [3, 3], col: PINK }, decB: { label: 'DECAL B', size: [5, 2.5], col: LILAC }, plain: gen });
+  } else {
+    const sh = p.shape, sil = (x, r) => {   // draw the outline of the fruit inside its tile
+      const pts = produceProfile({ ...sh, rings: 24 }), ins = Math.min(r.w, r.h) * 0.04, W = r.w - ins * 2, Hh = r.h - ins * 2, X = (xx) => r.x + ins + (xx / sh.R * 0.5 + 0.5) * W, Y = (yy) => r.y + ins + (1 - yy / sh.H) * Hh;
+      x.beginPath(); pts.forEach((q, i) => (i ? x.lineTo(X(q.r), Y(q.y)) : x.moveTo(X(q.r), Y(q.y)))); for (let i = pts.length - 1; i >= 0; i--) x.lineTo(X(-pts[i].r), Y(pts[i].y)); x.closePath();
+      x.fillStyle = '#ffffff'; x.fill(); x.strokeStyle = '#2b3a55'; x.lineWidth = 3; x.stroke();
+    };
+    Object.assign(M, { front: { label: 'FRONT VIEW', size: [sh.R * 200, sh.H * 100], col: '#dfe6ee', under: sil, foot: 'fill the white shape, edge to edge' }, back: { label: 'BACK VIEW (optional)', size: [sh.R * 200, sh.H * 100], col: '#dfe6ee', under: sil },
+      leaf: { label: 'LEAF', size: [p.leaf.width * 100, p.leaf.size * 100], col: '#d6efc4', corner: '▲ TIP', under: (x, r) => leafShape(x, { x: r.x + r.w * 0.04, y: r.y + r.h * 0.04, w: r.w * 0.92, h: r.h * 0.92 }, '#ffffff', '#b8c4b0'), foot: 'flat colour behind it is cut out' }, decA: { label: 'STICKER', size: [3, 3], col: PINK }, stem: gen, plain: gen });
+  }
+  return M;
+}
 function drawTemplate(cv, guides) {
-  cv.width = cv.height = 1024; const x = cv.getContext('2d'), p = st.p, S = 1024; x.fillStyle = guides ? '#ffffff' : '#e9ebee'; x.fillRect(0, 0, S, S);
-  const cols = { front: '#9ec5fe', back: '#b6e3c5', lid: '#ffd59a', decA: '#f5b5c8', decB: '#d4c1f2', strip: '#dcdfe4', lidSide: '#dcdfe4', plain: '#dcdfe4' }, li = labelInfo(p);
-  const label = { front: `FRONT LABEL`, back: 'BACK LABEL (optional)', lid: 'LID TOP (optional)', decA: 'DECAL A', decB: 'DECAL B' };
-  const sizeOf = { front: [p.shape.R * li.arc * 100, li.H * 100], back: [p.shape.R * li.arc * 100, li.H * 100], lid: [p.lid.R * 200, p.lid.R * 200], decA: [3, 3], decB: [5, 2.5] };
+  cv.width = cv.height = 1024; const x = cv.getContext('2d'), p = st.p, S = 1024, M = tileMeta(p); x.fillStyle = guides ? '#ffffff' : '#e9ebee'; x.fillRect(0, 0, S, S);
   for (const key of Object.keys(st.layout)) {
-    const r = rectAt(key, S); if (['strip', 'lidSide', 'plain'].includes(key)) { x.fillStyle = '#d3d6db'; x.fillRect(r.x, r.y, r.w, r.h); if (guides && key === 'strip') { x.fillStyle = '#8b9099'; x.font = '16px system-ui'; x.textAlign = 'center'; x.fillText('(made for you — leave empty)', r.x + r.w / 2, r.y + r.h / 2); } continue; }
-    x.fillStyle = cols[key]; x.fillRect(r.x, r.y, r.w, r.h);
-    if (key === 'lid') { x.fillStyle = '#fff6e6'; x.beginPath(); x.arc(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) / 2, 0, 7); x.fill(); }
+    const r = rectAt(key, S), m = M[key] || { gen: true};
+    if (m.gen) { x.fillStyle = '#d3d6db'; x.fillRect(r.x, r.y, r.w, r.h); if (guides && m.note) { x.fillStyle = '#8b9099'; x.font = '16px system-ui'; x.textAlign = 'center'; x.fillText(m.note, r.x + r.w / 2, r.y + r.h / 2); } continue; }
+    x.fillStyle = m.col; x.fillRect(r.x, r.y, r.w, r.h);
+    if (m.circle) { x.fillStyle = '#fff6e6'; x.beginPath(); x.arc(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) / 2, 0, 7); x.fill(); }
+    m.under?.(x, r);
     if (!guides) { x.strokeStyle = '#555'; x.lineWidth = 2; x.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); continue; }
     x.strokeStyle = '#2b3a55'; x.lineWidth = 4; x.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
-    const ins = Math.max(10, Math.min(r.w, r.h) * 0.06); x.setLineDash([10, 8]); x.lineWidth = 2; x.strokeRect(r.x + ins, r.y + ins, r.w - ins * 2, r.h - ins * 2); x.setLineDash([]);
-    x.fillStyle = '#1d2a44'; x.textAlign = 'center'; x.textBaseline = 'middle'; const big = clamp(Math.min(r.w / (label[key].length * 0.62), r.h * 0.22), 14, 40);
-    x.font = `bold ${big}px system-ui, sans-serif`; x.fillText(label[key], r.x + r.w / 2, r.y + r.h / 2 - big * 0.4);
-    const sz = `${sizeOf[key][0].toFixed(1)} × ${sizeOf[key][1].toFixed(1)} cm (${(r.w / r.h).toFixed(2)}:1)`; x.font = `${clamp(Math.min(big * 0.55, (r.w - 16) / (sz.length * 0.55)), 9, 30)}px system-ui, sans-serif`; x.fillText(sz, r.x + r.w / 2, r.y + r.h / 2 + big * 0.7);
-    x.font = `bold ${Math.max(13, big * 0.55)}px system-ui`; x.textAlign = 'left'; x.fillText(key === 'lid' ? '▲ BACK of lid' : '▲ TOP', r.x + ins + 6, r.y + ins + 14);
-    if (key === 'front' || key === 'back') { x.textAlign = 'center'; x.fillText(key === 'front' ? '← wraps around the bottle, left to right →' : '← seen from behind →', r.x + r.w / 2, r.y + r.h - ins - 12); }
+    const ins = Math.max(10, Math.min(r.w, r.h) * 0.06); x.setLineDash([10, 8]); x.lineWidth = 2; x.strokeRect(r.x + ins, r.y + ins, r.w - ins * 2, r.h - ins * 2);
+    if (m.gableTri) { const gy = r.y + r.h * m.gableTri; x.beginPath(); x.moveTo(r.x, gy); x.lineTo(r.x + r.w / 2, r.y); x.lineTo(r.x + r.w, gy); x.moveTo(r.x, gy); x.lineTo(r.x + r.w, gy); x.stroke(); }
+    if (m.ridge) { x.beginPath(); x.moveTo(r.x, r.y + r.h / 2); x.lineTo(r.x + r.w, r.y + r.h / 2); x.stroke(); }
+    x.setLineDash([]);
+    x.fillStyle = '#1d2a44'; x.textAlign = 'center'; x.textBaseline = 'middle'; const big = clamp(Math.min(r.w / (m.label.length * 0.62), r.h * 0.22), 13, 40);
+    x.font = `bold ${big}px system-ui, sans-serif`; x.fillText(m.label, r.x + r.w / 2, r.y + r.h / 2 - big * 0.4);
+    const sz = `${m.size[0].toFixed(1)} × ${m.size[1].toFixed(1)} cm (${(r.w / r.h).toFixed(2)}:1)`; x.font = `${clamp(Math.min(big * 0.55, (r.w - 16) / (sz.length * 0.55)), 9, 30)}px system-ui, sans-serif`; x.fillText(sz, r.x + r.w / 2, r.y + r.h / 2 + big * 0.7);
+    x.font = `bold ${Math.max(12, big * 0.55)}px system-ui`; x.textAlign = 'left'; x.fillText(m.corner || '▲ TOP', r.x + ins + 6, r.y + ins + 14);
+    if (m.foot) { x.textAlign = 'center'; x.font = `bold ${Math.max(11, Math.min(big * 0.5, (r.w - 20) / (m.foot.length * 0.55)))}px system-ui`; x.fillText(m.foot, r.x + r.w / 2, r.y + r.h - ins - 12); }
+    if (m.gableTri) { x.textAlign = 'center'; x.font = '12px system-ui'; x.fillText('triangle = gable', r.x + r.w / 2, r.y + r.h * m.gableTri * 0.7 + 14); }
   }
-  if (guides) { x.fillStyle = '#444'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = '15px system-ui'; const s = rectAt('plain', S); x.fillText('Fill each coloured box edge to edge. Keep key art inside the dashed line.', 14, 1010); }
+  if (guides) { x.fillStyle = '#444'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = '15px system-ui'; x.fillText('Fill each coloured box edge to edge. Keep key art inside the dashed line.', 14, 1010); }
 }
-function updateTemplateInfo() { const d = PRESETS[st.key]; $('tmplTitle').textContent = d.name + ' template'; $('tmplInfo').textContent = `Front label is ${st.tmplAspect.toFixed(2)}:1 (wide). All pieces are fixed — you can resize the prop later and the label will keep its proportions.`; }
+function updateTemplateInfo() {
+  const d = PRESETS[st.key], f = fam(); $('tmplTitle').textContent = d.name + ' template';
+  $('tmplInfo').textContent = f === 'lathe' ? `Front label is ${st.tmplAspect.toFixed(2)}:1 (wide). All pieces are fixed — you can resize the prop later and the label will keep its proportions.`
+    : f === 'box' ? 'Every face of the box is drawn flat, at the same scale. The side panel is used on both sides. Pieces are fixed — if you change the size later, the art stretches to fit.'
+    : 'The fruit is drawn from the front and back as a flat silhouette; the game wraps those two pictures around a round body. The leaf is a see-through cut-out.';
+}
 $('dlTmpl').onclick = () => saveCanvas((() => { const c = document.createElement('canvas'); drawTemplate(c, true); return c; })(), `${st.key}-template.png`);
 $('dlTmplBlank').onclick = () => saveCanvas((() => { const c = document.createElement('canvas'); drawTemplate(c, false); return c; })(), `${st.key}-template-blank.png`);
 function saveCanvas(c, name) { c.toBlob((b) => download(b, name), 'image/png'); }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 function updatePrompt() {
-  const what = $('what').value.trim() || `a ${PRESETS[st.key]?.name.toLowerCase() || 'prop'}`;
-  $('prompt').value = `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, bold readable text, flat colours. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap. Remove all guide text and dashed lines. No 3D, no perspective, no mock-up, no shadows. 1024x1024 square.`;
+  const what = $('what').value.trim() || `a ${PRESETS[st.key]?.name.toLowerCase() || 'prop'}`, f = st.key ? fam() : 'lathe', end = ' Remove all guide text and dashed lines. No 3D, no perspective, no mock-up, no shadows. 1024x1024 square.';
+  $('prompt').value = f === 'box' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT and BACK: the printed faces of the box, flat colours, bold readable text, background colour all the way to the edge. SIDE PANEL: the narrow side printing (any triangle at the top is the roof gable, keep it plain). ROOF / TOP: top-down view of the lid, plain colour with small print.${end}`
+    : f === 'produce' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every box in exactly the same position and size. FRONT VIEW and BACK VIEW: the fruit/vegetable seen straight on, orthographic, flat studio lighting, it fills the white outline edge to edge. LEAF: a single leaf, tip pointing up, on a plain flat background colour. STICKER: a small round product sticker.${end}`
+    : `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, bold readable text, flat colours. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap.${end}`;
 }
 $('what').oninput = updatePrompt; $('copyPrompt').onclick = () => { navigator.clipboard?.writeText($('prompt').value).then(() => toast('Prompt copied'), () => { $('prompt').select(); toast('Select + copy the text'); }); };
 
@@ -645,12 +881,12 @@ async function useSheet(file) {
   const bm = await loadBitmap(file), ratio = bm.width / bm.height;
   if (Math.abs(ratio - 1) < 0.08 && bm.width >= 384) {
     const f = bm.width / 1024;
-    for (const k of Object.keys(SLOTS)) {
+    for (const k of Object.keys(slotDefs())) {
       const r = st.layout[k], ins = Math.min(r.w, r.h) * 0.015 + 3;
       const cx = Math.round((r.x + ins) * f), cy = Math.round((r.y + ins) * f), cw = Math.max(2, Math.round((r.w - ins * 2) * f)), ch = Math.max(2, Math.round((r.h - ins * 2) * f));
-      const sub = await createImageBitmap(bm, cx, cy, cw, ch); const slot = newSlot(); slot.img = sub; slot.alpha = SLOTS[k].alpha ? hasAlpha(sub) : false; st.slots[k] = slot;
+      const sub = await createImageBitmap(bm, cx, cy, cw, ch); const slot = newSlot(); slot.img = sub; slot.img = slotDefs()[k].key && !hasAlpha(sub) ? keyOut(sub) : sub; slot.alpha = slotDefs()[k].alpha ? hasAlpha(slot.img) : false; st.slots[k] = slot;
       if (k === 'back') { const flat = isFlat(sub); if (flat) { st.slots.back = newSlot(); } }
-      if (SLOTS[k].alpha && isFlat(sub, true)) st.slots[k] = newSlot();
+      if (slotDefs()[k].alpha && isFlat(sub, true)) st.slots[k] = newSlot();
     }
     toast('Sheet sliced into pieces ✓');
   } else { const slot = newSlot(); slot.img = bm; st.slots.front = slot; toast('Not a square sheet — used as the front label'); }
@@ -659,7 +895,7 @@ async function useSheet(file) {
 function isFlat(bm, solidOrEmpty) { const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(bm, 0, 0, 12, 12); const d = x.getImageData(0, 0, 12, 12).data; let mn = 255, mx = 0, a = 0; for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; mn = Math.min(mn, l); mx = Math.max(mx, l); a += d[i + 3]; } return mx - mn < 10 && (!solidOrEmpty || a / (d.length / 4) < 40 || mx - mn < 4); }
 function renderSlots() {
   const wrap = $('slots'); wrap.innerHTML = '';
-  for (const [k, meta] of Object.entries(SLOTS)) {
+  for (const [k, meta] of Object.entries(slotDefs())) {
     const s = st.slots[k], r = st.layout[k], el = document.createElement('div'); el.className = 'slot'; if (s._open) el.classList.add('open');
     el.innerHTML = `<div class="name">${meta.name} <span class="tag">${meta.opt ? 'optional' : 'needed'}${meta.alpha ? ' · can be see-through' : ''}</span></div><canvas width="200" height="${Math.round(200 * r.h / r.w)}"></canvas>
       <div class="row"><button data-a="up">${s.img ? 'Replace' : 'Upload'}</button><button data-a="adj" ${s.img ? '' : 'disabled'}>Crop</button><button data-a="rm" ${s.img ? '' : 'disabled'}>Remove</button><input type="file" accept="image/*" hidden></div>
@@ -670,20 +906,56 @@ function renderSlots() {
     const cv = el.querySelector('canvas'), paint = () => { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); drawSlot(x, { x: 0, y: 0, w: cv.width, h: cv.height }, s, { placeholder: (c, rr) => { c.fillStyle = '#2a2d33'; c.fillRect(0, 0, rr.w, rr.h); c.fillStyle = '#6b7280'; c.font = '14px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('placeholder', rr.w / 2, rr.h / 2); } }); };
     paint(); const file = el.querySelector('input[type=file]');
     el.querySelector('[data-a=up]').onclick = () => file.click();
-    file.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const bm = await loadBitmap(f); const ns = newSlot(); ns.img = bm; ns.alpha = meta.alpha ? hasAlpha(bm) : false; st.slots[k] = ns; st.aoCol = null; renderSlots(); };
+    file.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const bm = await loadBitmap(f); const ns = newSlot(); ns.img = meta.key && !hasAlpha(bm) ? keyOut(bm) : bm; ns.alpha = meta.alpha ? hasAlpha(ns.img) : false; st.slots[k] = ns; st.aoCol = null; renderSlots(); };
     el.querySelector('[data-a=rm]').onclick = () => { st.slots[k] = newSlot(); st.aoCol = null; renderSlots(); };
     el.querySelector('[data-a=adj]').onclick = () => { s._open = !s._open; el.classList.toggle('open', s._open); };
     el.querySelectorAll('[data-f]').forEach((inp) => { const f = inp.dataset.f; if (inp.type === 'checkbox') inp.checked = s[f]; else inp.value = s[f]; inp.oninput = inp.onchange = () => { s[f] = inp.type === 'checkbox' ? inp.checked : (['rot', 'zoom', 'ox', 'oy'].includes(f) ? +inp.value : inp.value); paint(); }; });
   }
-  const anyAlpha = st.slots.decA.alpha || st.slots.decB.alpha; $('alphaNote').textContent = anyAlpha ? 'A decal has see-through pixels, so this prop will use cut-out transparency (hard edges, PS2 style).' : 'Decals can be PNGs with see-through background (stickers, leaves). Hard-edged cut-out only.';
+  const anyAlpha = Object.keys(slotDefs()).some((k) => slotDefs()[k].alpha && st.slots[k]?.alpha); $('alphaNote').textContent = fam() === 'produce' ? 'The leaf and sticker use cut-out transparency (hard edges, PS2 style). A leaf photo on a plain background is cut out for you.' : anyAlpha ? 'A decal has see-through pixels, so this prop will use cut-out transparency (hard edges, PS2 style).' : 'Decals can be PNGs with see-through background (stickers, leaves). Hard-edged cut-out only.';
 }
 const drop = $('drop'); drop.onclick = () => $('sheetFile').click(); $('sheetFile').onchange = (e) => { if (e.target.files[0]) useSheet(e.target.files[0]); e.target.value = ''; };
 ['dragenter', 'dragover'].forEach((ev) => addEventListener(ev, (e) => { e.preventDefault(); if (st.step === 3) drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 addEventListener('drop', (e) => { if (st.step === 3 && e.dataTransfer.files[0]) useSheet(e.dataTransfer.files[0]); });
-$('placeholder').onclick = () => { st.slots = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, newSlot()])); go(4); };
+$('placeholder').onclick = () => { st.slots = freshSlots(); go(4); };
 
 // ---- step 4: controls
+function controlsBox(p, ui) {
+  const { group, slider, seg, colour, check, presetRow, stretchNote } = ui;
+  let b = group('Shape', true); presetRow(b); const upd = stretchNote(b), sz = (l, k, a, c) => slider(b, l, p.shape, k, a, c, 0.001, ' cm', 100).querySelector('input').addEventListener('input', upd);
+  sz('Width', 'W', 0.02, 0.3); sz('Height', 'H', 0.03, 0.4); sz('Depth', 'D', 0.02, 0.2);
+  check(b, 'Gable roof (milk-carton style)', p.shape, 'gable', () => { st.aoCol = null; buildControls(); });
+  if (p.shape.gable) { sz('Roof height', 'roofH', 0.005, 0.06); slider(b, 'Pour fin', p.shape, 'fin', 0, 0.03, 0.001, ' cm', 100); }
+  slider(b, 'Puffiness', p.shape, 'puff', 0, 0.006, 0.0002, ' mm', 1000);
+  b = group('Material', true);
+  seg(b, 'Finish', [['matte', 'Matte'], ['plastic', 'Glossy']], () => p.mat.type, (v) => { p.mat.type = v; st.aoCol = null; rebuild(); });
+  colour(b, 'Box colour', p.mat, 'colour'); slider(b, 'Shine', p.mat, 'shine', 0, 1, 0.01);
+  b = group('Decals (stickers)');
+  for (const k of ['A', 'B']) {
+    const d = p.decal[k], t = document.createElement('div'); t.className = 'hint'; t.textContent = `Decal ${k}`; t.style.marginTop = '8px'; b.appendChild(t); check(b, `Show decal ${k}`, d, 'on', () => { st.aoCol = null; });
+    seg(b, 'Which face', BOX_FACES.map(([v, n]) => [v, n.replace(' side', '')]), () => d.face, (v) => { d.face = v; rebuild(); });
+    slider(b, 'Across', d, 'x', 0, 1, 0.01, '%', 100); slider(b, 'Height up', d, 'y', 0, 1, 0.01, '%', 100); slider(b, 'Width', d, 'w', 0.01, 0.15, 0.001, ' cm', 100); slider(b, 'Height', d, 'h', 0.01, 0.12, 0.001, ' cm', 100);
+  }
+}
+function controlsProduce(p, ui) {
+  const { group, slider, seg, colour, check, presetRow, stretchNote } = ui;
+  let b = group('Shape', true); presetRow(b); const upd = stretchNote(b), sh = p.shape, sl = (l, k, a, c, st2, u, sc) => slider(b, l, sh, k, a, c, st2, u, sc);
+  sl('Height', 'H', 0.03, 0.4, 0.001, ' cm', 100).querySelector('input').addEventListener('input', upd); sl('Width', 'R', 0.01, 0.1, 0.001, ' cm', 100).querySelector('input').addEventListener('input', upd);
+  sl('Flatten (front↔back)', 'depth', 0.3, 1.2, 0.01, '%', 100);
+  sl('Widest point', 'peak', 0.15, 1, 0.01, '%', 100); sl('Bottom roundness', 'pb', 0.3, 1.6, 0.01); sl('Top roundness', 'pt', 0.3, 1.6, 0.01);
+  sl('Dimple top', 'dimT', 0, 0.12, 0.005, '%', 100); sl('Dimple bottom', 'dimB', 0, 0.08, 0.005, '%', 100);
+  seg(b, 'Smoothness (more sides = bigger file)', [[10, 'Low'], [14, 'Normal'], [16, 'High'], [20, 'Max']], () => sh.seg, (v) => { sh.seg = v; st.aoCol = null; rebuild(); });
+  seg(b, 'Rings (up the body)', [[6, '6'], [8, '8'], [10, '10'], [12, '12']], () => sh.rings, (v) => { sh.rings = v; st.aoCol = null; rebuild(); });
+  b = group('Colour & finish', true);
+  seg(b, 'Finish', [['matte', 'Matte'], ['plastic', 'Glossy']], () => p.mat.type, (v) => { p.mat.type = v; st.aoCol = null; rebuild(); });
+  colour(b, 'Skin colour', p.mat, 'colour'); slider(b, 'Shine', p.mat, 'shine', 0, 1, 0.01);
+  b = group('Stem'); check(b, 'Has a stem', p.stem, 'on', () => { st.aoCol = null; }); slider(b, 'Stem width', p.stem, 'R', 0.001, 0.02, 0.0005, ' cm', 100); slider(b, 'Stem height', p.stem, 'H', 0.004, 0.05, 0.001, ' cm', 100); colour(b, 'Stem colour', p.stem, 'colour');
+  b = group('Leaf'); check(b, 'Has a leaf / greens', p.leaf, 'on', () => { st.aoCol = null; });
+  slider(b, 'Leaf length', p.leaf, 'size', 0.01, 0.16, 0.001, ' cm', 100); slider(b, 'Leaf width', p.leaf, 'width', 0.01, 0.1, 0.001, ' cm', 100);
+  slider(b, 'Tilt up', p.leaf, 'tilt', -20, 85, 1, '°'); slider(b, 'Droop', p.leaf, 'droop', 0, 120, 1, '°'); slider(b, 'Turn around', p.leaf, 'turn', -180, 180, 1, '°');
+  b = group('Sticker'); const d = p.decal.A; check(b, 'Show sticker', d, 'on', () => { st.aoCol = null; });
+  slider(b, 'Around', d, 'angle', -90, 90, 1, '°'); slider(b, 'Height up', d, 'y', 0, 1, 0.01, '%', 100); slider(b, 'Width', d, 'w', 0.01, 0.08, 0.001, ' cm', 100); slider(b, 'Height', d, 'h', 0.01, 0.08, 0.001, ' cm', 100);
+}
 function buildControls() {
   const p = st.p, root = $('controls'); root.innerHTML = '';
   const group = (title, open = false) => { const d = document.createElement('details'); d.className = 'grp'; d.open = open; d.innerHTML = `<summary>${title}</summary><div class="in"></div>`; root.appendChild(d); return d.querySelector('.in'); };
@@ -695,10 +967,28 @@ function buildControls() {
   const seg = (box, label, opts, get, set) => { const r = document.createElement('div'); if (label) { const l = document.createElement('div'); l.className = 'hint'; l.textContent = label; box.appendChild(l); } r.className = 'seg'; opts.forEach(([val, txt]) => { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-pressed', String(get() === val)); b.onclick = () => { set(val); [...r.children].forEach((c) => c.setAttribute('aria-pressed', String(c === b))); }; r.appendChild(b); }); box.appendChild(r); };
   const colour = (box, label, obj, key, after) => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<label style="min-width:96px;color:var(--dim)">${label}</label><input type="color"><button style="min-height:32px;padding:3px 8px">reset</button>`; const i = r.querySelector('input'); i.value = obj[key]; const def = obj[key]; i.oninput = () => { obj[key] = i.value; after?.(); st.aoCol = null; rebuild(); }; r.querySelector('button').onclick = () => { obj[key] = def; i.value = def; after?.(); rebuild(); }; box.appendChild(r); return i; };
   const check = (box, label, obj, key, after) => { const r = document.createElement('label'); r.style.cssText = 'display:flex;gap:8px;align-items:center;margin:6px 0'; r.innerHTML = `<input type="checkbox" style="width:18px;height:18px"> ${label}`; const i = r.querySelector('input'); i.checked = !!obj[key]; i.onchange = () => { obj[key] = i.checked; after?.(); rebuild(); }; box.appendChild(r); return i; };
+  const presetRow = (b2) => {
+    const row = document.createElement('div'); row.className = 'seg';
+    Object.entries(PRESETS).filter(([k]) => famOf(k) === fam()).forEach(([k, d]) => {
+      const bt = document.createElement('button'); bt.textContent = d.name;
+      bt.onclick = () => { if (k === st.key) Object.assign(p, presetParams(k)); else for (const q of ['shape', 'lid', 'mat', 'stem', 'leaf']) if (d[q]) Object.assign(p[q], clone(d[q])); st.aoCol = null; buildControls(); rebuild(); toast(`Reset to ${d.name} proportions (art stays)`); }; row.appendChild(bt);
+    });
+    const hh = document.createElement('div'); hh.className = 'hint'; hh.textContent = 'Reset the shape to a preset (your art stays):'; b2.appendChild(hh); b2.appendChild(row);
+  };
+  const stretchNote = (b2) => {
+    const n = document.createElement('div'); n.className = 'hint warn'; b2.appendChild(n);
+    const upd = () => { const a = fam() === 'box' ? (() => { const { RH, gab } = boxDims(p.shape), sh = p.shape; return { front: [sh.W, sh.H], back: [sh.W, sh.H], side: [sh.D, sh.H + RH], top: gab ? [sh.W, Math.hypot(sh.D / 2, RH) * 2] : [sh.W, sh.D] }; })() : { front: [p.shape.R * 2, p.shape.H], back: [p.shape.R * 2, p.shape.H] };
+      const bad = Object.keys(a).filter((k) => st.layout[k] && st.slots[k]?.img && Math.abs((a[k][0] / a[k][1]) / (st.layout[k].w / st.layout[k].h) - 1) > 0.14);
+      n.textContent = bad.length ? `Heads up: your ${bad.join(' / ')} art will look stretched now, because the proportions differ from the template.` : ''; };
+    upd(); return upd;
+  };
+  const ui = { group, slider, seg, colour, check, presetRow, stretchNote };
+  let b;
+  if (fam() === 'box') controlsBox(p, ui); else if (fam() === 'produce') controlsProduce(p, ui);
+  else {
   // Shape
-  let b = group('Shape', true);
-  const presetRow = document.createElement('div'); presetRow.className = 'seg'; Object.entries(PRESETS).forEach(([k, d]) => { const bt = document.createElement('button'); bt.textContent = d.name; bt.onclick = () => { if (k === st.key) { const keepLabel = clone(p.label); Object.assign(p, presetParams(k)); } else { Object.assign(p.shape, clone(d.shape)); Object.assign(p.lid, clone(d.lid)); Object.assign(p.mat, clone(d.mat)); } st.aoCol = null; buildControls(); rebuild(); toast(`Reset to ${d.name} proportions (art stays)`); }; presetRow.appendChild(bt); });
-  const hh = document.createElement('div'); hh.className = 'hint'; hh.textContent = 'Reset the shape to a preset (your art stays):'; b.appendChild(hh); b.appendChild(presetRow);
+  b = group('Shape', true);
+  presetRow(b);
   slider(b, 'Body height', p.shape, 'bodyH', 0.04, 0.3, 0.001, ' cm', 100); slider(b, 'Body width', p.shape, 'R', 0.015, 0.1, 0.001, ' cm', 100);
   slider(b, 'Shoulder', p.shape, 'shoulderH', 0.003, 0.1, 0.001, ' cm', 100); slider(b, 'Neck width', p.shape, 'neckR', 0.006, 0.09, 0.001, ' cm', 100); slider(b, 'Neck height', p.shape, 'neckH', 0.002, 0.1, 0.001, ' cm', 100);
   slider(b, 'Bottom round', p.shape, 'round', 0, 0.02, 0.0005, ' cm', 100); slider(b, 'Narrow base', p.shape, 'taper', 0, 0.3, 0.005, '%', 100);
@@ -722,6 +1012,9 @@ function buildControls() {
   // Decals
   b = group('Decals (stickers)');
   for (const k of ['A', 'B']) { const d = p.decal[k]; const t = document.createElement('div'); t.className = 'hint'; t.textContent = `Decal ${k}`; t.style.marginTop = '8px'; b.appendChild(t); check(b, `Show decal ${k}`, d, 'on', () => { st.aoCol = null; }); slider(b, 'Around', d, 'angle', -180, 180, 1, '°'); slider(b, 'Height up', d, 'y', 0, 1, 0.01, '%', 100); slider(b, 'Width', d, 'w', 0.01, 0.12, 0.001, ' cm', 100); slider(b, 'Height', d, 'h', 0.01, 0.1, 0.001, ' cm', 100); }
+  }
+  // Colour adjust (all families)
+  b = group('Colour adjust (your art)'); slider(b, 'Hue', p.adj, 'h', -180, 180, 1, '°'); slider(b, 'Saturation', p.adj, 's', -1, 1, 0.01, '%', 100); slider(b, 'Lightness', p.adj, 'l', -0.4, 0.4, 0.01, '%', 100);
   // Quality
   b = group('Size & quality');
   seg(b, 'Atlas (picture) size in pixels', [[128, '128'], [256, '256'], [512, '512']], () => S_OUT, (v) => { S_OUT = v; rebuild(); });
@@ -742,8 +1035,8 @@ $('dlProj').onclick = async () => download(new Blob([await projectJSON()], { typ
 $('openProj').onclick = () => $('projFile').click();
 $('projFile').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return; try {
-    const j = JSON.parse(await f.text()); st.key = j.key; st.p = j.p; st.layout = templateLayout(j.key); st.slots = {}; S_OUT = j.atlas || 256; QUALITY = j.quality || 0.75; $('outName').value = j.name || 'my-prop';
-    for (const k of Object.keys(SLOTS)) { const s = newSlot(), d = j.slots[k]; if (d) { Object.assign(s, { fit: d.fit, zoom: d.zoom, ox: d.ox, oy: d.oy, rot: d.rot, mirror: d.mirror, alpha: d.alpha }); if (d.data) s.img = await createImageBitmap(await (await fetch(d.data)).blob()); } st.slots[k] = s; }
+    const j = JSON.parse(await f.text()); st.key = j.key; st.p = j.p; st.p.adj ||= { h: 0, s: 0, l: 0 }; st.layout = templateLayout(j.key); st.slots = {}; S_OUT = j.atlas || 256; QUALITY = j.quality || 0.75; $('outName').value = j.name || 'my-prop';
+    for (const k of Object.keys(slotDefs(j.key))) { const s = newSlot(), d = j.slots[k]; if (d) { Object.assign(s, { fit: d.fit, zoom: d.zoom, ox: d.ox, oy: d.oy, rot: d.rot, mirror: d.mirror, alpha: d.alpha }); if (d.data) s.img = await createImageBitmap(await (await fetch(d.data)).blob()); } st.slots[k] = s; }
     st.aoCol = null; updatePrompt(); go(4);
   } catch (err) { toast('Could not open that project'); console.error(err); } e.target.value = '';
 };
@@ -760,7 +1053,7 @@ buildCards(); resize();
 const _go = go; window.go = go;
 const origChoose = choose; // keep template info fresh
 $('next').addEventListener('click', () => { if (st.step === 2) updateTemplateInfo(); });
-window.maker = { st, go, choose, get G() { return G; }, writeGLB, rebuild, get atlas() { return atlasCanvas; }, useSheet, templateLayout, labelInfo, QUALITY: () => QUALITY, drawTemplate };
+window.maker = { st, fam, buildGeometry, PRESETS, needsMask, slotDefs, go, choose, get G() { return G; }, writeGLB, rebuild, get atlas() { return atlasCanvas; }, useSheet, templateLayout, labelInfo, QUALITY: () => QUALITY, drawTemplate };
 const qp = new URLSearchParams(location.search).get('p'); if (qp && PRESETS[qp]) choose(qp);
 if (st.key) updateTemplateInfo();
 </script>
