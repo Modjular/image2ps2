@@ -6,5 +6,9 @@
   {"name": "Eggplant", "file": "chinese-eggplant.glb", "prop": "eggplant"},
   {"name": "Green Tea", "file": "green-tea-tin.glb", "prop": "greentea"},
   {"name": "Oyster Sauce", "file": "oyster-sauce.glb", "prop": "oyster"},
-  {"name": "Rice Wine", "file": "rice-wine.glb", "prop": "ricewine"}
+  {"name": "Rice Wine", "file": "rice-wine.glb", "prop": "ricewine"},
+  {"name": "Oyster Sauce 2", "file": "oyster-sauce-2.glb", "prop": "oyster2"},
+  {"name": "Rice Wine 2", "file": "rice-wine-2.glb", "prop": "ricewine2"},
+  {"name": "Mango", "file": "mango.glb", "prop": "mango"},
+  {"name": "Yellow Squash", "file": "yellow-squash.glb", "prop": "squash"}
 ]

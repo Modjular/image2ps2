@@ -12,9 +12,35 @@ import fs from 'node:fs/promises';
 export class Atlas {
   constructor(w, h = w) { this.w = w; this.h = h; this.ops = []; }
   /** Crop sr (source px) of an image and resample it into dr (atlas px). */
-  async crop(src, sr, dr) {
-    const input = await sharp(src)
-      .extract({ left: sr.x, top: sr.y, width: sr.w, height: sr.h })
+  async crop(src, sr, dr, key = null) {   // key=[r,g,b]: replace key-coloured background + blended fringe with nearest object pixel
+    let img = sharp(src).extract({ left: sr.x, top: sr.y, width: sr.w, height: sr.h });
+    if (key) {
+      const { data, info } = await img.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const W = info.width, fg = (x, y) => { const i = (y * W + x) * 3, r = data[i], g = data[i + 1], b = data[i + 2];
+        return Math.hypot(r - key[0], g - key[1], b - key[2]) > 190 && Math.min(r, b) - g < 35; };
+      const R = 3, H = info.height, has = [];   // erode R px so blended (salmon/pink) edge pixels never get copied outward
+      for (let y = 0; y < H; y++) {
+        const raw = []; for (let x = 0; x < W; x++) raw.push(fg(x, y));
+        const ok = raw.map((v, x) => { for (let k = -R; k <= R; k++) if (raw[x + k] === false) return false; return v; });
+        has.push(ok.includes(true));
+        if (!has[y]) continue;
+        const row = Buffer.from(data.subarray(y * W * 3, (y + 1) * W * 3));
+        for (let x = 0; x < W; x++) {
+          if (ok[x]) continue;
+          let d = 1; while ((x - d < 0 || !ok[x - d]) && (x + d >= W || !ok[x + d])) d++;
+          const n = x - d >= 0 && ok[x - d] ? x - d : x + d;
+          for (let c = 0; c < 3; c++) data[(y * W + x) * 3 + c] = row[n * 3 + c];
+        }
+      }
+      for (let y = 0; y < H; y++) {   // rows with no clean pixels (thin tips): copy the nearest clean row
+        if (has[y]) continue;
+        let d = 1; while ((y - d < 0 || !has[y - d]) && (y + d >= H || !has[y + d])) { d++; if (d > H) break; }
+        const n = y - d >= 0 && has[y - d] ? y - d : y + d;
+        if (n >= 0 && n < H) data.copy(data, y * W * 3, n * W * 3, (n + 1) * W * 3);
+      }
+      img = sharp(data, { raw: { width: W, height: info.height, channels: 3 } });
+    }
+    const input = await img
       .resize(dr.w, dr.h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
     this.ops.push({ input, left: dr.x, top: dr.y });
   }
@@ -237,7 +263,7 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
   // profile is bottom->top, so reverse (photo y grows downward)
   rows.reverse();
   const bottomY = rows[0].y, scaleB = (B.bot - B.top) / (F.bot - F.top);
-  const crop = (E, rect) => ({ x: E.lo - 1, y: E.top - 1, w: E.hi - E.lo + 3, h: E.bot - E.top + 3, rect });
+  const crop = (E, rect) => ({ x: E.lo - 1, y: E.top, w: E.hi - E.lo + 3, h: E.bot - E.top + 1, rect });
   const cf = crop(F, frontRect), cb = crop(B, backRect);
   const half = (isFront) => {
     const pts = rows.map((r) => new THREE.Vector2(r.r * mpp, (bottomY - r.y) * mpp));
@@ -291,20 +317,49 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
  * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
  */
-export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
-  let front = await silhouette(src, frontCell); const back = await silhouette(src, backCell);
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
+  const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
+  let front = await sil(src, frontCell); const back = await sil(src, backCell);
+  if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
   for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
   const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r));
-    return { x: lo - 1, y: rows[0].y - 1, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 3 }; };
+    return { x: lo - 1, y: rows[0].y, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 1 }; };
   const cf = cropOf(front), cb = cropOf(back), rd = Math.round;
   const frontRect = { x: 0, y: 0, w: rd(cf.w * scale), h: rd(cf.h * scale) };
   const backRect = { x: frontRect.w + 2, y: 0, w: rd(cb.w * scale), h: rd(cb.h * scale) };
   const S = { w: backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h) };
   const atlas = new Atlas(S.w, S.h);
-  await atlas.crop(src, cf, frontRect); await atlas.crop(src, cb, backRect);
+  const K = key ? [255, 0, 255] : null;
+  await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K);
   const atlasPng = await atlas.png();
   await fs.writeFile(dir + '/atlas.png', atlasPng);
   let { geo } = photoLathe({ front, back, frontRect, backRect, S, mpp, eps, segs, wobble });
+  if (zScale !== 1) geo.scale(1, 1, zScale);      // flatten depth (front/side ratio, e.g. mango)
   geo = post(geo); bakeAO(geo);
   return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+}
+
+/** Silhouette of an object on a flat key-colour background (default magenta). Absolute source px. */
+export async function silhouetteKey(src, cell, { key = [255, 0, 255], thr = 120, minW = 3 } = {}) {
+  const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h })
+    .removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, rows = [];
+  const fg = (x, y) => { const i = (y * W + x) * 3; return Math.hypot(data[i] - key[0], data[i + 1] - key[1], data[i + 2] - key[2]) > thr; };
+  for (let y = 0; y < info.height; y++) {
+    let l = -1, r = -1;
+    for (let x = 1; x < W - 1; x++) if (fg(x, y) && fg(x + 1, y)) { l = x; break; }
+    for (let x = W - 2; x > 0; x--) if (fg(x, y) && fg(x - 1, y)) { r = x; break; }
+    rows.push(l >= 0 && r - l >= minW ? { l: l + cell.x, r: r + cell.x } : null);
+  }
+  const ys = rows.map((r, i) => (r ? i : -1)).filter((i) => i >= 0), out = [];
+  for (let y = ys[0]; y <= ys[ys.length - 1]; y++) out.push({ y: y + cell.y, ...(rows[y] || out[out.length - 1]) });
+  const med = (a, i, k) => { const w = a.slice(Math.max(0, i - k), i + k + 1).sort((p, q) => p - q); return w[w.length >> 1]; };
+  const ls = out.map((o) => o.l), rs = out.map((o) => o.r);
+  return out.map((o, i) => ({ y: o.y, l: med(ls, i, 2), r: med(rs, i, 2) }));
+}
+
+/** post() helper: lay an upright shape on its side (top -> +X) resting on the ground, centred in X. */
+export function layDown(g) {
+  g.rotateZ(-Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox;
+  g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, 0); return g;
 }
