@@ -231,7 +231,7 @@ const SOON = [['plate', 'Plate / bowl', 'Round dishes.'], ['pot', 'Pot / pan', '
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const famOf = (key) => PRESETS[key]?.family || 'lathe';
 const SLOTDEFS = {
-  lathe: { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
+  lathe: { front: { name: 'Front label', opt: false }, back: { name: 'Back label', opt: true }, lid: { name: 'Lid top', opt: true }, strip: { name: 'Body (glass / contents)', opt: true }, lidSide: { name: 'Lid side / rim', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
   box: { front: { name: 'Front', opt: false }, back: { name: 'Back', opt: true }, side: { name: 'Side panel (both sides)', opt: true }, top: { name: 'Top / roof', opt: true }, decA: { name: 'Decal A', opt: true, alpha: true }, decB: { name: 'Decal B', opt: true, alpha: true } },
   produce: { front: { name: 'Front', opt: false }, back: { name: 'Back', opt: true }, leaf: { name: 'Leaf (see-through)', opt: true, alpha: true, key: true }, decA: { name: 'Sticker', opt: true, alpha: true } },
 };
@@ -272,7 +272,7 @@ function templateLayout(key) {
   } else {
     const arc = d.label.arcDeg * Math.PI / 180, lw = d.shape.R * 100 * arc, lh = d.label.H * 100; st.tmplAspect = lw / lh;
     items = [{ key: 'front', w: lw, h: lh }, { key: 'back', w: lw, h: lh }, { key: 'lid', w: Math.max(3, d.lid.R * 200), h: Math.max(3, d.lid.R * 200) },
-      { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: 14, h: 5 }, { key: 'lidSide', w: 10, h: 2 }, { key: 'plain', w: 2, h: 2 }];
+      { key: 'decA', w: 4, h: 4 }, { key: 'decB', w: 6, h: 3 }, { key: 'strip', w: d.shape.R * 2 * Math.PI * 60, h: (d.shape.bodyH + d.shape.shoulderH + d.shape.neckH) * 60 }, { key: 'lidSide', w: d.lid.R * 2 * Math.PI * 60, h: Math.max(0.9, d.lid.H * 60) }, { key: 'plain', w: 2, h: 2 }];
   }
   return shelfLayout(items, 1024, 1024, 6);
 }
@@ -349,7 +349,7 @@ function addPatch(M, tag, pts, nrm, uD, d, ymax, seg, zs = 1) {
       const nz = n.r * c / zs, nl = Math.hypot(n.r * s, n.y, nz) || 1;
       return M.vert(`${tag}|${jj}|${cc}`, [(r + off * n.r) * s, y + off * n.y, (r + off * n.r) * c * zs], [n.r * s / nl, n.y / nl, nz / nl], uD(cc / cols, jj / rows));
     };
-    const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1); M.tri(a1, c1, b1); M.tri(c1, d1, b1);
+    const a1 = V(rj, ci), b1 = V(rj + 1, ci), c1 = V(rj, ci + 1), d1 = V(rj + 1, ci + 1), n = [0, 1, 2].map((q) => M.nor[a1 * 3 + q] + M.nor[b1 * 3 + q] + M.nor[c1 * 3 + q] + M.nor[d1 * 3 + q]); M.triN(a1, c1, b1, n); M.triN(c1, d1, b1, n);   // wound to face outwards
   }
 }
 const rUV = (S) => (name) => { const r = rectAt(name, S); return (fu, fv) => [(r.x + 0.5 + clamp(fu, 0, 1) * (r.w - 1)) / S, (r.y + 0.5 + clamp(fv, 0, 1) * (r.h - 1)) / S]; };
@@ -539,7 +539,8 @@ const placeholderLabel = (txt, bg) => (x, r) => {
   x.fillStyle = '#4a3b22'; x.font = `bold ${Math.max(6, r.h * 0.28)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, r.x + r.w / 2, r.y + r.h / 2);
 };
 function paintLathe(p, S, x) {
-  paintStrip(x, rectAt('strip', S), p, 1); paintLidSide(x, rectAt('lidSide', S), p);
+  if (st.slots.strip.img) { const r = rectAt('strip', S); drawSlot(x, r, st.slots.strip, { bg: p.mat.colour }); adjustRect(x, r, p.adj); } else paintStrip(x, rectAt('strip', S), p, 1);
+  if (st.slots.lidSide.img) drawSlot(x, rectAt('lidSide', S), st.slots.lidSide, { bg: p.lid.colour }); else paintLidSide(x, rectAt('lidSide', S), p);
   const bottomCol = p.mat.type === 'glass' ? (p.mat.liquid ? shade(p.mat.liquidColour, 0.8) : shade(p.mat.colour, 0.7)) : shade(p.mat.colour, 0.75);
   x.fillStyle = bottomCol; const pr = rectAt('plain', S); x.fillRect(pr.x, pr.y, pr.w, pr.h);
   const lc = lidColour(p);
@@ -574,6 +575,18 @@ function keyOut(bm) {
   while (stack.length) { const j = stack.pop(), i = stack.pop(); d[px(i, j) + 3] = 0; push(i + 1, j); push(i - 1, j); push(i, j + 1); push(i, j - 1); }
   let gone = 0; for (let i = 3; i < d.length; i += 4) if (!d[i]) gone++;
   if (gone > d.length / 4 * 0.93) return bm;    // it was probably all one colour: keep it
+  x.putImageData(im, 0, 0); return c;
+}
+/** clear the region of similar colour around pixel (fx,fy) (0..1 of the picture) -> canvas with alpha */
+function floodClear(bm, fx, fy, tol) {
+  const sc = Math.min(1, 1024 / Math.max(bm.width, bm.height)), w = Math.max(2, Math.round(bm.width * sc)), h = Math.max(2, Math.round(bm.height * sc)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(bm, 0, 0, w, h); const im = x.getImageData(0, 0, w, h), d = im.data, sx = clamp(Math.floor(fx * w), 0, w - 1), sy = clamp(Math.floor(fy * h), 0, h - 1), o0 = (sy * w + sx) * 4, bg = [d[o0], d[o0 + 1], d[o0 + 2]];
+  const seen = new Uint8Array(w * h), stack = [sx, sy], ok = (i, j) => { if (i < 0 || j < 0 || i >= w || j >= h || seen[j * w + i]) return false; const o = (j * w + i) * 4; return d[o + 3] > 0 && Math.hypot(d[o] - bg[0], d[o + 1] - bg[1], d[o + 2] - bg[2]) <= tol; };
+  if (d[o0 + 3] === 0) return null;    // tapped something already see-through
+  seen[sy * w + sx] = 1;
+  while (stack.length) { const j = stack.pop(), i = stack.pop(); d[(j * w + i) * 4 + 3] = 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (ok(a, b)) { seen[b * w + a] = 1; stack.push(a, b); } }
+  // remove the 1px anti-aliased fringe next to the cleared area
+  const fr = []; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = (j * w + i) * 4; if (d[o + 3] && [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].some(([a, b]) => a >= 0 && b >= 0 && a < w && b < h && d[(b * w + a) * 4 + 3] === 0) && Math.hypot(d[o] - bg[0], d[o + 1] - bg[1], d[o + 2] - bg[2]) <= tol * 1.7) fr.push(o); } for (const o of fr) d[o + 3] = 0;
   x.putImageData(im, 0, 0); return c;
 }
 const ink = (hex) => { const [r, g, b] = hex2rgb(hex); return r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#2a2a2a' : '#f5f5f5'; };
@@ -815,7 +828,7 @@ function tileMeta(p) {
   if (f === 'lathe') {
     const li = labelInfo(p);
     Object.assign(M, { front: { label: 'FRONT LABEL', size: [p.shape.R * li.arc * 100, li.H * 100], col: BLUE, foot: '← wraps around the bottle, left to right →' }, back: { label: 'BACK LABEL (optional)', size: [p.shape.R * li.arc * 100, li.H * 100], col: GREEN, foot: '← seen from behind →' },
-      lid: { label: 'LID TOP (optional)', size: [p.lid.R * 200, p.lid.R * 200], col: ORANGE, corner: '▲ BACK of lid', circle: true }, decA: { label: 'DECAL A', size: [3, 3], col: PINK }, decB: { label: 'DECAL B', size: [5, 2.5], col: LILAC }, strip: { gen: true, note: '(made for you — leave empty)' }, lidSide: gen, plain: gen });
+      lid: { label: 'LID TOP (optional)', size: [p.lid.R * 200, p.lid.R * 200], col: ORANGE, corner: '▲ BACK of lid', circle: true }, decA: { label: 'DECAL A', size: [3, 3], col: PINK }, decB: { label: 'DECAL B', size: [5, 2.5], col: LILAC }, strip: { label: 'BODY (optional)', size: [p.shape.R * 2 * Math.PI * 100, (p.shape.bodyH + p.shape.shoulderH + p.shape.neckH) * 100], col: '#cfe3ee', foot: 'wraps all the way round; front is in the middle' }, lidSide: { label: 'LID SIDE (optional)', size: [p.lid.R * 2 * Math.PI * 100, p.lid.H * 100], col: '#f1dcc0', corner: '▲ top of lid' }, plain: gen });
   } else if (f === 'box') {
     const sh = p.shape, { gab, RH } = boxDims(sh);
     Object.assign(M, { front: { label: 'FRONT', size: [sh.W * 100, sh.H * 100], col: BLUE, foot: '← left … right →' }, back: { label: 'BACK (optional)', size: [sh.W * 100, sh.H * 100], col: GREEN, foot: '← as seen from behind →' },
@@ -867,10 +880,10 @@ $('dlTmplBlank').onclick = () => saveCanvas((() => { const c = document.createEl
 function saveCanvas(c, name) { c.toBlob((b) => download(b, name), 'image/png'); }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 function updatePrompt() {
-  const what = $('what').value.trim() || `a ${PRESETS[st.key]?.name.toLowerCase() || 'prop'}`, f = st.key ? fam() : 'lathe', end = ' Remove all guide text and dashed lines. No 3D, no perspective, no mock-up, no shadows. 1024x1024 square.';
-  $('prompt').value = f === 'box' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT and BACK: the printed faces of the box, flat colours, bold readable text, background colour all the way to the edge. SIDE PANEL: the narrow side printing (any triangle at the top is the roof gable, keep it plain). ROOF / TOP: top-down view of the lid, plain colour with small print.${end}`
-    : f === 'produce' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every box in exactly the same position and size. FRONT VIEW and BACK VIEW: the fruit/vegetable seen straight on, orthographic, flat studio lighting, it fills the white outline edge to edge. LEAF: a single leaf, tip pointing up, on a plain flat background colour. STICKER: a small round product sticker.${end}`
-    : `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, bold readable text, flat colours. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap.${end}`;
+  const what = $('what').value.trim() || `a ${PRESETS[st.key]?.name.toLowerCase() || 'prop'}`, f = st.key ? fam() : 'lathe', end = ' STYLE: photorealistic, like a straight scan or macro photograph of the real product: real materials, fine print, paper and packaging texture, natural colour variation and wear. Evenly lit and flat: no cast shadows, no baked reflections or highlights (the game adds its own), no perspective, no 3D render, no mock-up, no gradient vignette. Remove all guide text and dashed lines. Keep the same box positions. 1024x1024 square.';
+  $('prompt').value = f === 'box' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT and BACK: the printed faces of the box, real printed carton or box artwork, crisp text, print texture, background colour all the way to the edge. SIDE PANEL: the narrow side printing (any triangle at the top is the roof gable, keep it plain). ROOF / TOP: top-down view of the lid, plain colour with small print.${end}`
+    : f === 'produce' ? `Redraw this template sheet as finished flat artwork for ${what}. Keep every box in exactly the same position and size. FRONT VIEW and BACK VIEW: the fruit/vegetable seen straight on, orthographic photograph with soft even studio lighting and real skin texture, it fills the white outline edge to edge. LEAF: a single leaf, tip pointing up, on a plain flat background colour. STICKER: a small round product sticker.${end}`
+    : `Redraw this template sheet as finished flat artwork for ${what}. Keep every coloured box in exactly the same position and size. FRONT LABEL: the main product label, ${st.tmplAspect.toFixed(1)}:1 wide, edge-to-edge background colour, real printed paper-label look with crisp readable text. BACK LABEL: simple secondary label (barcode, small text). LID TOP: top-down view of the cap. BODY (optional): the container itself, unrolled flat, front in the middle: glass with its contents, or plain tinted body, highlights painted in. LID SIDE (optional): the rim of the cap, unrolled flat.${end}`;
 }
 $('what').oninput = updatePrompt; $('copyPrompt').onclick = () => { navigator.clipboard?.writeText($('prompt').value).then(() => toast('Prompt copied'), () => { $('prompt').select(); toast('Select + copy the text'); }); };
 
@@ -885,7 +898,7 @@ async function useSheet(file) {
       const r = st.layout[k], ins = Math.min(r.w, r.h) * 0.015 + 3;
       const cx = Math.round((r.x + ins) * f), cy = Math.round((r.y + ins) * f), cw = Math.max(2, Math.round((r.w - ins * 2) * f)), ch = Math.max(2, Math.round((r.h - ins * 2) * f));
       const sub = await createImageBitmap(bm, cx, cy, cw, ch); const slot = newSlot(); slot.img = sub; slot.img = slotDefs()[k].key && !hasAlpha(sub) ? keyOut(sub) : sub; slot.alpha = slotDefs()[k].alpha ? hasAlpha(slot.img) : false; st.slots[k] = slot;
-      if (k === 'back') { const flat = isFlat(sub); if (flat) { st.slots.back = newSlot(); } }
+      if (['back', 'strip', 'lidSide'].includes(k) && isFlat(sub)) st.slots[k] = newSlot();
       if (slotDefs()[k].alpha && isFlat(sub, true)) st.slots[k] = newSlot();
     }
     toast('Sheet sliced into pieces ✓');
@@ -901,6 +914,8 @@ function renderSlots() {
       <div class="row"><button data-a="up">${s.img ? 'Replace' : 'Upload'}</button><button data-a="adj" ${s.img ? '' : 'disabled'}>Crop</button><button data-a="rm" ${s.img ? '' : 'disabled'}>Remove</button><input type="file" accept="image/*" hidden></div>
       <div class="adj"><label>Fit</label><select data-f="fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit inside</option><option value="stretch">Stretch</option></select>
       <label>Zoom</label><input type="range" data-f="zoom" min="0.5" max="3" step="0.01"><label>Left / right</label><input type="range" data-f="ox" min="-0.5" max="0.5" step="0.005"><label>Up / down</label><input type="range" data-f="oy" min="-0.5" max="0.5" step="0.005">
+      ${meta.alpha ? `<div class="bgx"><label>Remove background: tap a background pixel (picture shown as uploaded)</label><canvas class="pick" style="width:100%;height:170px;max-height:none;cursor:crosshair;background:repeating-conic-gradient(#2a2d33 0 25%, #1a1c20 0 50%) 0 0/14px 14px;border-radius:6px;object-fit:contain"></canvas>
+      <label>Tolerance</label><input type="range" class="tol" min="5" max="150" value="${s.tol || 45}"><div class="row"><button data-a="undobg" disabled>Restore original</button></div></div>` : ''}
       <div class="row"><select data-f="rot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="mirror"> Mirror</label></div></div>`;
     wrap.appendChild(el);
     const cv = el.querySelector('canvas'), paint = () => { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); drawSlot(x, { x: 0, y: 0, w: cv.width, h: cv.height }, s, { placeholder: (c, rr) => { c.fillStyle = '#2a2d33'; c.fillRect(0, 0, rr.w, rr.h); c.fillStyle = '#6b7280'; c.font = '14px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('placeholder', rr.w / 2, rr.h / 2); } }); };
@@ -908,6 +923,14 @@ function renderSlots() {
     el.querySelector('[data-a=up]').onclick = () => file.click();
     file.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const bm = await loadBitmap(f); const ns = newSlot(); ns.img = meta.key && !hasAlpha(bm) ? keyOut(bm) : bm; ns.alpha = meta.alpha ? hasAlpha(ns.img) : false; st.slots[k] = ns; st.aoCol = null; renderSlots(); };
     el.querySelector('[data-a=rm]').onclick = () => { st.slots[k] = newSlot(); st.aoCol = null; renderSlots(); };
+    const pk = el.querySelector('canvas.pick');
+    if (pk && s.img) {
+      const showPick = () => { const sc = Math.min(1, 300 / Math.max(s.img.width, s.img.height)); pk.width = Math.max(2, Math.round(s.img.width * sc)); pk.height = Math.max(2, Math.round(s.img.height * sc)); const q = pk.getContext('2d'); q.clearRect(0, 0, pk.width, pk.height); q.drawImage(s.img, 0, 0, pk.width, pk.height); };
+      showPick(); el.querySelector('.tol').oninput = (e) => { s.tol = +e.target.value; }; const undo = el.querySelector('[data-a=undobg]'); undo.disabled = !s.orig;
+      pk.onclick = (e) => { const b = pk.getBoundingClientRect(), k2 = Math.min(b.width / pk.width, b.height / pk.height), ox = (b.width - pk.width * k2) / 2, oy = (b.height - pk.height * k2) / 2, fx = (e.clientX - b.left - ox) / (pk.width * k2), fy = (e.clientY - b.top - oy) / (pk.height * k2); if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+        const out = floodClear(s.img, fx, fy, +el.querySelector('.tol').value); if (!out) { toast('That spot is already see-through'); return; } s.orig ||= s.img; s.img = out; s.alpha = hasAlpha(out); st.aoCol = null; showPick(); paint(); undo.disabled = false; };
+      undo.onclick = () => { if (s.orig) { s.img = s.orig; s.orig = null; s.alpha = hasAlpha(s.img); showPick(); paint(); undo.disabled = true; } };
+    }
     el.querySelector('[data-a=adj]').onclick = () => { s._open = !s._open; el.classList.toggle('open', s._open); };
     el.querySelectorAll('[data-f]').forEach((inp) => { const f = inp.dataset.f; if (inp.type === 'checkbox') inp.checked = s[f]; else inp.value = s[f]; inp.oninput = inp.onchange = () => { s[f] = inp.type === 'checkbox' ? inp.checked : (['rot', 'zoom', 'ox', 'oy'].includes(f) ? +inp.value : inp.value); paint(); }; });
   }
@@ -996,11 +1019,13 @@ function buildControls() {
   // Lid
   b = group('Lid');
   check(b, 'Has a lid', p.lid, 'on', () => { st.aoCol = null; });
+  if (st.slots.lidSide.img) { const n3 = document.createElement('div'); n3.className = 'hint warn'; n3.textContent = 'Your lid-side art replaces the generated rim, so the lid colour only affects the lid top.'; b.appendChild(n3); }
   seg(b, 'Style', [['flat', 'Flat cap'], ['dome', 'Dome cap'], ['cork', 'Cork']], () => p.lid.style, (v) => { p.lid.style = v; st.aoCol = null; rebuild(); });
   slider(b, 'Lid width', p.lid, 'R', 0.004, 0.09, 0.0005, ' cm', 100); slider(b, 'Lid height', p.lid, 'H', 0.002, 0.08, 0.0005, ' cm', 100);
   const lc = colour(b, 'Lid colour', p.lid, 'colour', () => { p.lid.auto = false; }); const ac = check(b, 'Match the lid-top art colour', p.lid, 'auto');
   // Material
   b = group('Material & contents', true);
+  if (st.slots.strip.img) { const n2 = document.createElement('div'); n2.className = 'hint warn'; n2.textContent = 'You supplied body art, so the glass tint, shine and contents settings below no longer change the body. Remove the body piece in step 3 to use them.'; b.appendChild(n2); }
   seg(b, 'What is it made of?', [['glass', 'Glass'], ['plastic', 'Plastic'], ['metal', 'Metal'], ['ceramic', 'Ceramic'], ['matte', 'Matte']], () => p.mat.type, (v) => { p.mat.type = v; st.aoCol = null; buildControls(); rebuild(); });
   colour(b, p.mat.type === 'glass' ? 'Glass tint' : 'Colour', p.mat, 'colour'); slider(b, 'Shine', p.mat, 'shine', 0, 1, 0.01);
   if (p.mat.type === 'glass') { check(b, 'Show contents (liquid / food) inside', p.mat, 'liquid', () => buildControls()); if (p.mat.liquid) { colour(b, 'Contents colour', p.mat, 'liquidColour'); slider(b, 'Fill level', p.mat, 'level', 0.05, 1, 0.01); } }
@@ -1028,7 +1053,7 @@ $('viewBg').onclick = () => { st.bg = !st.bg; scene.background.setHex(st.bg ? 0x
 // ---- step 5 + project + handoff
 $('dlGlb').onclick = async () => { rebuildGen++; const g = G; const b = await writeGLB(fileName(), g, atlasCanvas, QUALITY, needsMask(st.p)); download(new Blob([b], { type: 'model/gltf-binary' }), fileName() + '.glb'); toast(`Saved ${(b.length / 1024).toFixed(1)} KB`); };
 async function projectJSON() {
-  const slots = {}; for (const [k, s] of Object.entries(st.slots)) { let data = null; if (s.img) { const c = document.createElement('canvas'); c.width = s.img.width; c.height = s.img.height; c.getContext('2d').drawImage(s.img, 0, 0); data = c.toDataURL('image/png'); } slots[k] = { data, fit: s.fit, zoom: s.zoom, ox: s.ox, oy: s.oy, rot: s.rot, mirror: s.mirror, alpha: s.alpha }; }
+  const slots = {}; for (const [k, s] of Object.entries(st.slots)) { let data = null; if (s.img) { const c = document.createElement('canvas'); c.width = s.img.width; c.height = s.img.height; c.getContext('2d').drawImage(s.img, 0, 0); data = c.toDataURL('image/png'); } let od = null; if (s.orig) { const c = document.createElement('canvas'); c.width = s.orig.width; c.height = s.orig.height; c.getContext('2d').drawImage(s.orig, 0, 0); od = c.toDataURL('image/png'); } slots[k] = { data, od, fit: s.fit, zoom: s.zoom, ox: s.ox, oy: s.oy, rot: s.rot, mirror: s.mirror, alpha: s.alpha }; }
   return JSON.stringify({ v: 1, key: st.key, p: st.p, slots, atlas: S_OUT, quality: QUALITY, name: $('outName').value });
 }
 $('dlProj').onclick = async () => download(new Blob([await projectJSON()], { type: 'application/json' }), fileName() + '.prop.json');
@@ -1036,7 +1061,7 @@ $('openProj').onclick = () => $('projFile').click();
 $('projFile').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return; try {
     const j = JSON.parse(await f.text()); st.key = j.key; st.p = j.p; st.p.adj ||= { h: 0, s: 0, l: 0 }; st.layout = templateLayout(j.key); st.slots = {}; S_OUT = j.atlas || 256; QUALITY = j.quality || 0.75; $('outName').value = j.name || 'my-prop';
-    for (const k of Object.keys(slotDefs(j.key))) { const s = newSlot(), d = j.slots[k]; if (d) { Object.assign(s, { fit: d.fit, zoom: d.zoom, ox: d.ox, oy: d.oy, rot: d.rot, mirror: d.mirror, alpha: d.alpha }); if (d.data) s.img = await createImageBitmap(await (await fetch(d.data)).blob()); } st.slots[k] = s; }
+    for (const k of Object.keys(slotDefs(j.key))) { const s = newSlot(), d = j.slots[k]; if (d) { Object.assign(s, { fit: d.fit, zoom: d.zoom, ox: d.ox, oy: d.oy, rot: d.rot, mirror: d.mirror, alpha: d.alpha }); if (d.data) s.img = await createImageBitmap(await (await fetch(d.data)).blob()); if (d.od) s.orig = await createImageBitmap(await (await fetch(d.od)).blob()); } st.slots[k] = s; }
     st.aoCol = null; updatePrompt(); go(4);
   } catch (err) { toast('Could not open that project'); console.error(err); } e.target.value = '';
 };
