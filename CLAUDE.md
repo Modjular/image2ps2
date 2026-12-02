@@ -39,6 +39,12 @@ Cheat sheet for humans: `editor-help.html` (keep in sync when adding tools).
 Tabs: File (asset/export/budget), UV (select islands in atlas, move/rotate/scale/flip, nudge, planar/camera projection, pack; "move pixels too" re-samples the atlas via per-triangle affine remap), Mesh (vertex select, move/rotate/scale gizmo, mirror X/Z, soft select, smooth/push/delete/flip, normals, W/H/D, ground), AO (bake vertex AO via raycasts, hand-paint dark/light/smooth), Build (new prop from box/pillow box/cylinder/card, add parts with auto atlas space, pick faces by direction, fill selected faces with colour/image/text), Paint (atlas + on-model brush/blur/clone/fill/text, HSL/levels/posterize, replace colour, atlas resize), View.
 Undo/redo, autosave to IndexedDB. Export = WebP atlas + plain geometry; shrink with `node tools/optimize.mjs in.glb assets/<name>.glb`, then add a manifest entry. Edited GLBs are not tied to `props/<p>/build.mjs`.
 
+## Easy Prop Maker (`easy_prop_maker.html`)
+Beginner wizard: pick family -> download 1024 template (layout from `templateLayout`, tiles: front/back label, lid top, decal A/B + generated glass/lid strips) -> upload sheet or pieces -> tweak (sliders, glass/plastic/metal/ceramic/matte baked into atlas, liquid level, lid, decals) -> export.
+Families built: bottle/jar family (presets jar, bottle, can, tall bottle). Placeholders for carton, produce, plate, pot, square bottle. PS2 look = opaque, baked highlights, no alpha blend (decals may be alpha-masked).
+Own quantised GLB writer (KHR_mesh_quantization + EXT_texture_webp, ~15KB, budget 16KB). "Save project" = json with art; "Fine-tune in full editor" hands off via IndexedDB (`editor.html?restore=1`).
+Label keeps the template's aspect ratio (arc is derived from label height and radius). Code is duplicated with editor.html (AO bake, etc.), not yet a shared module.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.

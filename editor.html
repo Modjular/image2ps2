@@ -1866,7 +1866,8 @@ try {
   $('assetSel').innerHTML = manifest.map((m, i) => `<option value="${i}">${m.name}</option>`).join('');
 } catch { $('msg').textContent = 'Could not load assets/manifest.json — use Open .glb…'; }
 const qi = parseInt(new URLSearchParams(location.search).get('i') ?? '0', 10) || 0;
-if (manifest[qi]) { $('assetSel').value = String(qi); await loadURL('assets/' + manifest[qi].file, manifest[qi].file.replace(/\.glb$/i, '')); }
+if (new URLSearchParams(location.search).has('restore')) await restore();
+else if (manifest[qi]) { $('assetSel').value = String(qi); await loadURL('assets/' + manifest[qi].file, manifest[qi].file.replace(/\.glb$/i, '')); }
 window.editor = { S, get sel() { return sel; }, get G() { return G; }, get nF() { return nF; }, get nV() { return nV; }, get P() { return P; }, setTool, applySel, selChanged, undo, redo,
   get undoDepth() { return undoStack.length; }, buildGLB, atlas, camera, controls, mesh, loadBuffer };
 </script>
