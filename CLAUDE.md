@@ -23,6 +23,16 @@ Photo sheets (front+back product photos on plain bg): `buildPhotoProp({name,out,
 derives outline+centreline from edge gradients (`silhouette`), lathes it, packs both crops as atlas. ~10 lines: see `props/oyster/build.mjs`.
 `props/sheet2.jpg` = 4x2 grid (cells 256px): eggplant, tea tin, oyster, rice wine, each front|back. `patch:[[y0,y1]]` bridges clear-glass dropouts.
 
+Magenta-key sheets (`props/sheet3.jpg`, 4x4 cells, col0=front col2=back): pass `key:true, length:<real m of front silhouette height>`;
+atlas crops are despilled automatically. `zScale` flattens depth (mango), `post:layDown` lays a shape on its side. Props: oyster2, ricewine2, mango, squash.
+
+Thin/see-through things (scallions, herbs): `buildCardProp({name,out,dir,src,frontCell,backCell,sideCell,length})` = 4 crossed alpha-cutout quads
+(alphaMode MASK, 8 tris). Sheet 4 (`props/sheet4.jpg`, same 4x4 layout, front|side|back|top): scallion (cards), napa, daikon, soysauce (lathes).
+Watch gutters: cell crops must stay clear of the white grid lines (bottom row needs y inset ~14).
+
+Sheet 5 (`props/sheet5.jpg`): vinegar, beancurd, doubanjiang (lathes), eggs (`props/eggs/build.mjs` = pillowBox from front/back/top photos).
+`topCell` (top-view photo) adds a flat lid/cap disc to a lathe prop; used on all bottles/jars. `ONLY=a,b npm run preview` previews just those props.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.

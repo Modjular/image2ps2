@@ -6,5 +6,17 @@
   {"name": "Eggplant", "file": "chinese-eggplant.glb", "prop": "eggplant"},
   {"name": "Green Tea", "file": "green-tea-tin.glb", "prop": "greentea"},
   {"name": "Oyster Sauce", "file": "oyster-sauce.glb", "prop": "oyster"},
-  {"name": "Rice Wine", "file": "rice-wine.glb", "prop": "ricewine"}
+  {"name": "Rice Wine", "file": "rice-wine.glb", "prop": "ricewine"},
+  {"name": "Oyster Sauce 2", "file": "oyster-sauce-2.glb", "prop": "oyster2"},
+  {"name": "Rice Wine 2", "file": "rice-wine-2.glb", "prop": "ricewine2"},
+  {"name": "Mango", "file": "mango.glb", "prop": "mango"},
+  {"name": "Yellow Squash", "file": "yellow-squash.glb", "prop": "squash"},
+  {"name": "Scallions", "file": "scallions.glb", "prop": "scallion"},
+  {"name": "Napa Cabbage", "file": "napa-cabbage.glb", "prop": "napa"},
+  {"name": "Daikon", "file": "daikon-radish.glb", "prop": "daikon"},
+  {"name": "Soy Sauce", "file": "soy-sauce.glb", "prop": "soysauce"},
+  {"name": "Black Vinegar", "file": "black-vinegar.glb", "prop": "vinegar"},
+  {"name": "Bean Curd", "file": "bean-curd-jar.glb", "prop": "beancurd"},
+  {"name": "Doubanjiang", "file": "doubanjiang-jar.glb", "prop": "doubanjiang"},
+  {"name": "Century Eggs", "file": "century-eggs.glb", "prop": "eggs"}
 ]

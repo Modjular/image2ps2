@@ -10,11 +10,37 @@ import fs from 'node:fs/promises';
 
 // ---------- atlas ----------
 export class Atlas {
-  constructor(w, h = w) { this.w = w; this.h = h; this.ops = []; }
+  constructor(w, h = w, alpha = false) { this.w = w; this.h = h; this.alpha = alpha; this.ops = []; }
   /** Crop sr (source px) of an image and resample it into dr (atlas px). */
-  async crop(src, sr, dr) {
-    const input = await sharp(src)
-      .extract({ left: sr.x, top: sr.y, width: sr.w, height: sr.h })
+  async crop(src, sr, dr, key = null) {   // key=[r,g,b]: replace key-coloured background + blended fringe with nearest object pixel
+    let img = sharp(src).extract({ left: sr.x, top: sr.y, width: sr.w, height: sr.h });
+    if (key) {
+      const { data, info } = await img.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const W = info.width, fg = (x, y) => { const i = (y * W + x) * 3, r = data[i], g = data[i + 1], b = data[i + 2];
+        return Math.hypot(r - key[0], g - key[1], b - key[2]) > 190 && Math.min(r, b) - g < 35; };
+      const R = 3, H = info.height, has = [];   // erode R px so blended (salmon/pink) edge pixels never get copied outward
+      for (let y = 0; y < H; y++) {
+        const raw = []; for (let x = 0; x < W; x++) raw.push(fg(x, y));
+        const ok = raw.map((v, x) => { for (let k = -R; k <= R; k++) if (raw[x + k] === false) return false; return v; });
+        has.push(ok.includes(true));
+        if (!has[y]) continue;
+        const row = Buffer.from(data.subarray(y * W * 3, (y + 1) * W * 3));
+        for (let x = 0; x < W; x++) {
+          if (ok[x]) continue;
+          let d = 1; while ((x - d < 0 || !ok[x - d]) && (x + d >= W || !ok[x + d])) d++;
+          const n = x - d >= 0 && ok[x - d] ? x - d : x + d;
+          for (let c = 0; c < 3; c++) data[(y * W + x) * 3 + c] = row[n * 3 + c];
+        }
+      }
+      for (let y = 0; y < H; y++) {   // rows with no clean pixels (thin tips): copy the nearest clean row
+        if (has[y]) continue;
+        let d = 1; while ((y - d < 0 || !has[y - d]) && (y + d >= H || !has[y + d])) { d++; if (d > H) break; }
+        const n = y - d >= 0 && has[y - d] ? y - d : y + d;
+        if (n >= 0 && n < H) data.copy(data, y * W * 3, n * W * 3, (n + 1) * W * 3);
+      }
+      img = sharp(data, { raw: { width: W, height: info.height, channels: 3 } });
+    }
+    const input = await img
       .resize(dr.w, dr.h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
     this.ops.push({ input, left: dr.x, top: dr.y });
   }
@@ -23,8 +49,12 @@ export class Atlas {
     const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${dr.w}" height="${dr.h}">${inner}</svg>`;
     this.ops.push({ input: await sharp(Buffer.from(s)).png().toBuffer(), left: dr.x, top: dr.y });
   }
+  async raw(rgba, w, h, dr) {   // insert a raw RGBA buffer, resampled into dr
+    const input = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).resize(dr.w, dr.h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
+    this.ops.push({ input, left: dr.x, top: dr.y });
+  }
   async png() {
-    return sharp({ create: { width: this.w, height: this.h, channels: 3, background: '#808080' } })
+    return sharp({ create: { width: this.w, height: this.h, channels: this.alpha ? 4 : 3, background: this.alpha ? { r: 0, g: 0, b: 0, alpha: 0 } : '#808080' } })
       .composite(this.ops).png().toBuffer();
   }
 }
@@ -143,7 +173,7 @@ export function bakeAO(geo, samples = 48) {
 }
 
 // ---------- export + slim pass ----------
-export async function exportGLB({ name, geo, atlasPng, out }) {
+export async function exportGLB({ name, geo, atlasPng, out, alpha = false }) {
   const doc = new Document();
   const buf = doc.createBuffer();
   const mk = (type, arr, a) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf);
@@ -156,6 +186,7 @@ export async function exportGLB({ name, geo, atlasPng, out }) {
     .setIndices(mk('SCALAR', idx));
   const tex = doc.createTexture(name + '_atlas').setImage(new Uint8Array(atlasPng)).setMimeType('image/png');
   const mat = doc.createMaterial(name).setBaseColorTexture(tex).setRoughnessFactor(0.8).setMetallicFactor(0);
+  if (alpha) mat.setAlphaMode('MASK').setAlphaCutoff(0.5);   // cut-out cards
   prim.setMaterial(mat);
   const mesh = doc.createMesh(name).addPrimitive(prim);
   const node = doc.createNode(name).setMesh(mesh);
@@ -220,7 +251,7 @@ export function rdp(n, err, eps) {
  * front/back: silhouette() rows. Atlas rects frontRect/backRect receive the cropped photos.
  * mpp = metres per source px. Axis is vertical, front photo faces +Z, origin at the bottom centre.
  */
-export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true }) {
+export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true, capTop = false }) {
   const ext = (rows) => ({ top: rows[0].y, bot: rows[rows.length - 1].y,
     lo: Math.min(...rows.map((r) => r.l)), hi: Math.max(...rows.map((r) => r.r)) });
   const F = ext(front), B = ext(back);
@@ -233,11 +264,13 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
     return Math.max(dw, dc);
   }, eps);
   const rows = keep.map((i) => ({ y: front[i].y, r: hw(front[i]), c: wobble ? cx(front[i]) : cx0f }));
-  if (tip) { rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c }); rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c }); }
+  if (tip) {   // photo rows run top->bottom: unshift = top tip (skipped when a flat lid disc closes the top), push = bottom tip
+    if (!capTop) rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c });
+    rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c }); }
   // profile is bottom->top, so reverse (photo y grows downward)
   rows.reverse();
   const bottomY = rows[0].y, scaleB = (B.bot - B.top) / (F.bot - F.top);
-  const crop = (E, rect) => ({ x: E.lo - 1, y: E.top - 1, w: E.hi - E.lo + 3, h: E.bot - E.top + 3, rect });
+  const crop = (E, rect) => ({ x: E.lo - 1, y: E.top, w: E.hi - E.lo + 3, h: E.bot - E.top + 1, rect });
   const cf = crop(F, frontRect), cb = crop(B, backRect);
   const half = (isFront) => {
     const pts = rows.map((r) => new THREE.Vector2(r.r * mpp, (bottomY - r.y) * mpp));
@@ -256,7 +289,8 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
     }
     return g;
   };
-  return { geo: mergeParts([half(true), half(false)]), cropF: cf, cropB: cb, height: (bottomY - rows[rows.length - 1].y) * -mpp };
+  const top = rows[rows.length - 1];
+  return { geo: mergeParts([half(true), half(false)]), cropF: cf, cropB: cb, topR: top.r * mpp, topY: (bottomY - top.y) * mpp };
 }
 
 /** Per-row object extents from horizontal edge gradients (robust to soft shadows and clear glass). Absolute source px. */
@@ -291,20 +325,124 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
  * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
  */
-export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
-  let front = await silhouette(src, frontCell); const back = await silhouette(src, backCell);
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
+  const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
+  let front = await sil(src, frontCell); const back = await sil(src, backCell);
+  if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
   for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
+  let back_ = back;
+  if (topCell) {   // flat lid disc replaces the rounded top corners: trim rows narrower than 90% of the lid width
+    const trim = (rows) => { const mx = Math.max(...rows.slice(0, 30).map((r) => r.r - r.l)); let i = 0;
+      while (i < rows.length - 1 && rows[i].r - rows[i].l < 0.9 * mx) i++; return rows.slice(i); };
+    front = trim(front); back_ = trim(back);
+  }
   const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r));
-    return { x: lo - 1, y: rows[0].y - 1, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 3 }; };
-  const cf = cropOf(front), cb = cropOf(back), rd = Math.round;
+    return { x: lo - 1, y: rows[0].y, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 1 }; };
+  const cf = cropOf(front), cb = cropOf(back_), rd = Math.round;
   const frontRect = { x: 0, y: 0, w: rd(cf.w * scale), h: rd(cf.h * scale) };
   const backRect = { x: frontRect.w + 2, y: 0, w: rd(cb.w * scale), h: rd(cb.h * scale) };
-  const S = { w: backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h) };
+  let topBox = null, topRect = null;   // topCell: the top-view photo becomes a flat lid disc (no dome seams)
+  if (topCell) {
+    const t = await sil(src, topCell), lo = Math.min(...t.map((r) => r.l)), hi = Math.max(...t.map((r) => r.r));
+    topBox = { x: lo, y: t[0].y, w: hi - lo + 1, h: t.length };
+    const ts = rd(Math.max(topBox.w, topBox.h) * scale);
+    topRect = { x: backRect.x + backRect.w + 2, y: 0, w: ts, h: ts };
+  }
+  const S = { w: topRect ? topRect.x + topRect.w : backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h, topRect ? topRect.h : 0) };
   const atlas = new Atlas(S.w, S.h);
-  await atlas.crop(src, cf, frontRect); await atlas.crop(src, cb, backRect);
+  const K = key ? [255, 0, 255] : null;
+  await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K);
+  if (topRect) await atlas.crop(src, topBox, topRect, K);
   const atlasPng = await atlas.png();
   await fs.writeFile(dir + '/atlas.png', atlasPng);
-  let { geo } = photoLathe({ front, back, frontRect, backRect, S, mpp, eps, segs, wobble });
+  const lathe = photoLathe({ front, back: back_, frontRect, backRect, S, mpp, eps, segs, wobble, capTop: !!topRect });
+  let geo = lathe.geo;
+  if (topRect) {
+    const R = lathe.topR, k = 0.97;
+    geo = mergeParts([geo, disc(R, lathe.topY, segs * 2, true, (x, z) => rectUV(topRect, S, 0.5 + (x / R) * 0.5 * k, 0.5 + (z / R) * 0.5 * k))]);
+  }
+  if (zScale !== 1) geo.scale(1, 1, zScale);      // flatten depth (front/side ratio, e.g. mango)
   geo = post(geo); bakeAO(geo);
   return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+}
+
+/** Silhouette of an object on a flat key-colour background (default magenta). Absolute source px. */
+export async function silhouetteKey(src, cell, { key = [255, 0, 255], thr = 120, minW = 3 } = {}) {
+  const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h })
+    .removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, rows = [];
+  const fg = (x, y) => { const i = (y * W + x) * 3; return Math.hypot(data[i] - key[0], data[i + 1] - key[1], data[i + 2] - key[2]) > thr; };
+  for (let y = 0; y < info.height; y++) {
+    let l = -1, r = -1;
+    for (let x = 1; x < W - 1; x++) if (fg(x, y) && fg(x + 1, y)) { l = x; break; }
+    for (let x = W - 2; x > 0; x--) if (fg(x, y) && fg(x - 1, y)) { r = x; break; }
+    rows.push(l >= 0 && r - l >= minW ? { l: l + cell.x, r: r + cell.x } : null);
+  }
+  const ys = rows.map((r, i) => (r ? i : -1)).filter((i) => i >= 0), out = [];
+  for (let y = ys[0]; y <= ys[ys.length - 1]; y++) out.push({ y: y + cell.y, ...(rows[y] || out[out.length - 1]) });
+  const med = (a, i, k) => { const w = a.slice(Math.max(0, i - k), i + k + 1).sort((p, q) => p - q); return w[w.length >> 1]; };
+  const ls = out.map((o) => o.l), rs = out.map((o) => o.r);
+  return out.map((o, i) => ({ y: o.y, l: med(ls, i, 2), r: med(rs, i, 2) }));
+}
+
+/** post() helper: lay an upright shape on its side (top -> +X) resting on the ground, centred in X. */
+export function layDown(g) {
+  g.rotateZ(-Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox;
+  g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, 0); return g;
+}
+
+/** Cut an object out of a magenta-key photo cell. Returns tight RGBA (alpha 0/255, transparent texels carry nearby object colour). */
+async function keyCutout(src, cell) {
+  const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height, op = new Uint8Array(W * H);
+  let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 3, r = data[i], g = data[i + 1], b = data[i + 2];
+    if (Math.min(r, b) - g < 22) { op[y * W + x] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, out = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const row = (x) => op[(y + y0) * W + x + x0];
+    for (let x = 0; x < w; x++) {
+      let n = -1; for (let d = 0; d < 4 && n < 0; d++) { if (x - d >= 0 && row(x - d)) n = x - d; else if (x + d < w && row(x + d)) n = x + d; }
+      const o = (y * w + x) * 4;
+      if (n >= 0) { const i = ((y + y0) * W + n + x0) * 3; out[o] = data[i]; out[o + 1] = data[i + 1]; out[o + 2] = data[i + 2]; out[o + 3] = row(x) ? 255 : 0; }
+      else { out[o] = 70; out[o + 1] = 110; out[o + 2] = 50; out[o + 3] = 0; }
+    }
+  }
+  return { rgba: out, w, h, x0: x0 + cell.x, y0: y0 + cell.y };
+}
+
+/**
+ * Crossed alpha-cutout cards (scallions, herbs, grass): 2 cards x 2 faces from front/back/side photos on a key background.
+ * length = real height (m) of the front cut-out. Cards are single-sided; side view is mirrored for -X.
+ */
+export async function buildCardProp({ name, out, dir, src, frontCell, backCell, sideCell, length, scale = 1 }) {
+  const F = await keyCutout(src, frontCell), B = await keyCutout(src, backCell), Sd = await keyCutout(src, sideCell);
+  const mpp = length / F.h, rd = Math.round;
+  const rf = { x: 0, y: 0, w: rd(F.w * scale), h: rd(F.h * scale) };
+  const rb = { x: rf.w + 2, y: 0, w: rd(B.w * scale), h: rd(B.h * scale) };
+  const rs = { x: rb.x + rb.w + 2, y: 0, w: rd(Sd.w * scale), h: rd(Sd.h * scale) };
+  const S = { w: rs.x + rs.w, h: Math.max(rf.h, rb.h, rs.h) };
+  const atlas = new Atlas(S.w, S.h, true);
+  await atlas.raw(F.rgba, F.w, F.h, rf); await atlas.raw(B.rgba, B.w, B.h, rb); await atlas.raw(Sd.rgba, Sd.w, Sd.h, rs);
+  const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
+  // [photo, rect, rotY, mirror] -> a quad facing +Z/-Z/+X/-X
+  const card = (c, rect, rotY, mirror) => {
+    const w = c.w * mpp, h = c.h * mpp, g = new THREE.PlaneGeometry(w, h);
+    g.rotateY(rotY); g.translate(0, h / 2, 0);
+    const p = g.attributes.position, uv = g.attributes.uv, a = Math.abs(Math.round(Math.sin(rotY)));   // a=1: card lies in the Z-Y plane
+    for (let i = 0; i < uv.count; i++) {
+      const t = a ? p.getZ(i) : p.getX(i);                      // coordinate along the card's width
+      let fu = (t + w / 2) / w;
+      if (rotY === Math.PI || rotY === Math.PI / 2) fu = 1 - fu; // viewed from -Z / +X, photo-left sits at larger t
+      if (mirror) fu = 1 - fu;
+      uv.setXY(i, ...rectUV(rect, S, fu, 1 - p.getY(i) / h));
+    }
+    g.translate(a ? Math.sign(Math.sin(rotY)) * 0.0004 : 0, 0, a ? 0 : Math.cos(rotY) * 0.0004);
+    return g;
+  };
+  const geo = mergeParts([card(F, rf, 0, false), card(B, rb, Math.PI, false), card(Sd, rs, Math.PI / 2, false), card(Sd, rs, -Math.PI / 2, true)]);
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(0.95), 3));
+  return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: true })), atlas: `${S.w}x${S.h}` };
 }
