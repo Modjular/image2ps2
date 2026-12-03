@@ -33,6 +33,10 @@ Watch gutters: cell crops must stay clear of the white grid lines (bottom row ne
 Sheet 5 (`props/sheet5.jpg`): vinegar, beancurd, doubanjiang (lathes), eggs (`props/eggs/build.mjs` = pillowBox from front/back/top photos).
 `topCell` (top-view photo) adds a flat lid/cap disc to a lathe prop; used on all bottles/jars. `ONLY=a,b npm run preview` previews just those props.
 
+Sheet 6 (`props/sheet6.jpg`, 896x1200, labelled grid; cols Front|Back|Side|Top; pink-tinted magenta bg): ramencup, soy2, coconutmilk (lathes+topCell), ricebag.
+`sideCell` = side-view photo -> elliptical rings (bags, flat things). Cell rects there: cols x=[92,281,469,684] w=[176,174,202,206]; rows y=[58,316,607,907] h=[244,278,287,288].
+three's LatheGeometry leaves the last ring's normal un-normalized (=black after quantize): lib calls `normalizeNormals()`.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.

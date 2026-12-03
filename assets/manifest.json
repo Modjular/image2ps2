@@ -18,5 +18,9 @@
   {"name": "Black Vinegar", "file": "black-vinegar.glb", "prop": "vinegar"},
   {"name": "Bean Curd", "file": "bean-curd-jar.glb", "prop": "beancurd"},
   {"name": "Doubanjiang", "file": "doubanjiang-jar.glb", "prop": "doubanjiang"},
-  {"name": "Century Eggs", "file": "century-eggs.glb", "prop": "eggs"}
+  {"name": "Century Eggs", "file": "century-eggs.glb", "prop": "eggs"},
+  {"name": "Ramen Cup", "file": "ramen-cup.glb", "prop": "ramencup"},
+  {"name": "Soy Sauce 2", "file": "soy-sauce-2.glb", "prop": "soy2"},
+  {"name": "Rice Bag", "file": "rice-bag.glb", "prop": "ricebag"},
+  {"name": "Coconut Milk", "file": "coconut-milk.glb", "prop": "coconutmilk"}
 ]
