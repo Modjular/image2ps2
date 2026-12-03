@@ -339,16 +339,22 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
  * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
  */
-export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, sideCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, sideCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g, domeTop = 0, alphaCut = false }) {
   const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
   let front = await sil(src, frontCell); const back = await sil(src, backCell);
   if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
   for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
   let back_ = back;
+  if (domeTop) {   // round off a flat-topped silhouette: elliptical taper over the top domeTop fraction of the height
+    const dome = (rows) => { const D = Math.max(2, rows.length * domeTop);
+      return rows.map((r, i) => { if (i >= D) return r; const t = 1 - i / D, f = Math.max(0.12, Math.sqrt(1 - t * t)), c = (r.l + r.r) / 2, h = ((r.r - r.l) / 2) * f;
+        return { ...r, l: c - h, r: c + h }; }); };
+    front = dome(front); back_ = dome(back);
+  }
   if (topCell) {   // flat lid disc replaces the rounded top corners: trim rows narrower than 90% of the lid width
     const trim = (rows) => { const mx = Math.max(...rows.slice(0, 30).map((r) => r.r - r.l)); let i = 0;
       while (i < rows.length - 1 && rows[i].r - rows[i].l < 0.9 * mx) i++; return rows.slice(i); };
-    front = trim(front); back_ = trim(back);
+    front = trim(front); back_ = trim(back_);
   }
   const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r));
     return { x: lo - 1, y: rows[0].y, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 1 }; };
@@ -363,9 +369,11 @@ export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell,
     topRect = { x: backRect.x + backRect.w + 2, y: 0, w: ts, h: ts };
   }
   const S = { w: topRect ? topRect.x + topRect.w : backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h, topRect ? topRect.h : 0) };
-  const atlas = new Atlas(S.w, S.h);
+  const atlas = new Atlas(S.w, S.h, alphaCut);
   const K = key ? [255, 0, 255] : null;
-  await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K);
+  if (alphaCut) {   // real see-through gaps (ginger clefts): atlas alpha from the key, material = MASK
+    for (const [c, r] of [[cf, frontRect], [cb, backRect]]) { const a = await keyCutout(src, c, false); await atlas.raw(a.rgba, a.w, a.h, r); }
+  } else { await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K); }
   if (topRect) await atlas.crop(src, topBox, topRect, K);
   const atlasPng = await atlas.png();
   await fs.writeFile(dir + '/atlas.png', atlasPng);
@@ -378,7 +386,7 @@ export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell,
   }
   if (zScale !== 1) geo.scale(1, 1, zScale);      // flatten depth (front/side ratio, e.g. mango)
   geo = post(geo); bakeAO(geo);
-  return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+  return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: alphaCut })), atlas: `${S.w}x${S.h}` };
 }
 
 /** Silhouette of an object on a flat key-colour background (default magenta). Absolute source px. */
@@ -407,7 +415,7 @@ export function layDown(g) {
 }
 
 /** Cut an object out of a magenta-key photo cell. Returns tight RGBA (alpha 0/255, transparent texels carry nearby object colour). */
-async function keyCutout(src, cell) {
+async function keyCutout(src, cell, trim = true) {
   const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, op = new Uint8Array(W * H);
   let x0 = W, x1 = -1, y0 = H, y1 = -1;
@@ -415,6 +423,7 @@ async function keyCutout(src, cell) {
     const i = (y * W + x) * 3, r = data[i], g = data[i + 1], b = data[i + 2];
     if (Math.min(r, b) - g < 22) { op[y * W + x] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   }
+  if (!trim) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
   const w = x1 - x0 + 1, h = y1 - y0 + 1, out = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) {
     const row = (x) => op[(y + y0) * W + x + x0];
