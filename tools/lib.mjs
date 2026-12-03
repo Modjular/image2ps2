@@ -470,3 +470,40 @@ export async function buildCardProp({ name, out, dir, src, frontCell, backCell, 
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(0.95), 3));
   return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: true })), atlas: `${S.w}x${S.h}` };
 }
+
+/**
+ * Half-sphere-ish solid (halved squash, bowl-up things): ONE photo of the outside seen along the axis is planar-projected over the whole
+ * dome (no seams; `fit` shrinks the projection so the rim stays inside the photo's silhouette), a second photo of the flat cut face is a disc. profileCell = side view (cut face up) giving the dome profile.
+ * Result: cut face towards +Z, standing on its rim. width = real rim diameter (m).
+ */
+export async function buildDomeProp({ name, out, dir, src, profileCell, domeCell, faceCell, width, segs = 16, eps = 1.6, scale = 1, fit = 0.86 }) {
+  const prof = await silhouetteKey(src, profileCell);
+  const wpx = Math.max(...prof.map((r) => r.r - r.l)), mpp = width / wpx, R = (width / 2) * 0.99;
+  const half = (r) => (r.r - r.l) / 2;
+  const keep = rdp(prof.length, (i, a, b) => { const t = (i - a) / (b - a); return Math.abs(half(prof[i]) - (half(prof[a]) * (1 - t) + half(prof[b]) * t)); }, eps);
+  const H = (prof.length - 1) * mpp;
+  const pts = keep.map((i) => [Math.min(R, Math.max(0.002, half(prof[i]) * mpp)), H - (prof[i].y - prof[0].y) * mpp]).reverse();   // bottom -> top
+  pts.unshift([0.001, pts[0][1] - 0.001]);
+  const box = async (cell) => { const s = await silhouetteKey(src, cell), lo = Math.min(...s.map((r) => r.l));
+    return { x: lo, y: s[0].y, w: Math.max(...s.map((r) => r.r)) - lo + 1, h: s.length }; };
+  const bd = await box(domeCell), bf = await box(faceCell), rd = Math.round;
+  const rd_ = { x: 0, y: 0, w: rd(bd.w * scale), h: rd(bd.h * scale) };
+  const rf = { x: rd_.w + 2, y: 0, w: rd(Math.max(bf.w, bf.h) * scale), h: rd(Math.max(bf.w, bf.h) * scale) };
+  const S = { w: rf.x + rf.w, h: Math.max(rd_.h, rf.h) };
+  const atlas = new Atlas(S.w, S.h), K = [255, 0, 255];
+  await atlas.crop(src, bd, rd_, K); await atlas.crop(src, bf, rf, K);
+  const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
+  const dome = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs * 2);
+  dome.normalizeNormals();
+  dome.rotateX(Math.PI / 2);          // axis -> Z, cut plane faces +Z; viewed from behind (-Z) it is the photo
+  dome.translate(0, 0, -pts[pts.length - 1][1]);
+  const p = dome.attributes.position, uv = dome.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...rectUV(rd_, S, 0.5 - (p.getX(i) / R) * 0.5 * fit, 0.5 - (p.getY(i) / R) * 0.5 * fit));
+  const face = new THREE.CircleGeometry(R, segs * 2);   // faces +Z already
+  const fp = face.attributes.position, fuv = face.attributes.uv, k = 0.97;
+  for (let i = 0; i < fuv.count; i++) fuv.setXY(i, ...rectUV(rf, S, 0.5 + (fp.getX(i) / R) * 0.5 * k, 0.5 - (fp.getY(i) / R) * 0.5 * k));
+  let geo = mergeParts([dome, face]);
+  geo.computeBoundingBox(); const b = geo.boundingBox;
+  geo.translate(0, -b.min.y, -(b.min.z + b.max.z) / 2); bakeAO(geo);
+  return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+}
