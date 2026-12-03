@@ -22,5 +22,9 @@
   {"name": "Ramen Cup", "file": "ramen-cup.glb", "prop": "ramencup"},
   {"name": "Soy Sauce 2", "file": "soy-sauce-2.glb", "prop": "soy2"},
   {"name": "Rice Bag", "file": "rice-bag.glb", "prop": "ricebag"},
-  {"name": "Coconut Milk", "file": "coconut-milk.glb", "prop": "coconutmilk"}
+  {"name": "Coconut Milk", "file": "coconut-milk.glb", "prop": "coconutmilk"},
+  {"name": "Lap Cheong", "file": "lap-cheong.glb", "prop": "lapcheong"},
+  {"name": "Chili Crisp", "file": "chili-crisp.glb", "prop": "chilicrisp"},
+  {"name": "Ginger", "file": "ginger.glb", "prop": "ginger"},
+  {"name": "Kabocha Half", "file": "kabocha-half.glb", "prop": "kabocha"}
 ]

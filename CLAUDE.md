@@ -35,6 +35,7 @@ Sheet 5 (`props/sheet5.jpg`): vinegar, beancurd, doubanjiang (lathes), eggs (`pr
 
 Sheet 6 (`props/sheet6.jpg`, 896x1200, labelled grid; cols Front|Back|Side|Top; pink-tinted magenta bg): ramencup, soy2, coconutmilk (lathes+topCell), ricebag.
 `sideCell` = side-view photo -> elliptical rings (bags, flat things). Cell rects there: cols x=[92,281,469,684] w=[176,174,202,206]; rows y=[58,316,607,907] h=[244,278,287,288].
+Sheet 7 (`props/sheet7.jpg`, 896x1200, 4x4 magenta, cols Front|Side|Back|Top): lapcheong (sideCell pack), chilicrisp (lathe+topCell), ginger (lathe+sideCell), kabocha (half squash: top-view cut face = topCell, side dome = front; `mpp` from 24 cm width). Cells x=[4,230,454,678] w=214, rows y=[4,304,604,904] h=290.
 three's LatheGeometry leaves the last ring's normal un-normalized (=black after quantize): lib calls `normalizeNormals()`.
 
 ## Prop Editor (`editor.html`)
