@@ -720,7 +720,7 @@ function setPreview(g, canvas) {
   mesh.geometry.dispose(); const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
   mesh.geometry = geo;
-  if (!tex || tex.image !== canvas || tex.image.width !== canvas.width) { tex?.dispose(); tex = new THREE.CanvasTexture(canvas); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapNearestFilter; mesh.material.map = tex; mesh.material.needsUpdate = true; }
+  if (!tex || tex.image !== canvas || tex.userData.size !== canvas.width) { tex?.dispose(); tex = new THREE.CanvasTexture(canvas); tex.userData.size = canvas.width; tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapNearestFilter; mesh.material.map = tex; mesh.material.needsUpdate = true; }
   tex.needsUpdate = true; mesh.material.alphaTest = needsMask(st.p) ? 0.5 : 0; mesh.material.needsUpdate = true;
 }
 let spinAngle = 0;
