@@ -115,6 +115,7 @@ export function pillowBox({ W, H, D, seg = [4, 4, 2], bulge = 0, faces, S }) {
 /** Lathe part (profile bottom->top, r first). uvFn(u, y) -> [u,v] in atlas uv. u is 0 at the back, 0.5 at the front. */
 export function lathePart(points, segs, uvFn) {
   const g = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segs, Math.PI, Math.PI * 2);
+  g.normalizeNormals();
   const pos = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, ...uvFn(uv.getX(i), pos.getY(i)));
   return g;
@@ -143,7 +144,7 @@ export function bakeAO(geo, samples = 48) {
   const size = geo.boundingBox.getSize(new THREE.Vector3()).length();
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   mesh.updateMatrixWorld();
-  const ray = new THREE.Raycaster(); ray.near = 0; ray.far = size / 3;
+  const ray = new THREE.Raycaster(); ray.near = 0.004; ray.far = size / 3;   // near: ignore hits within ~4mm (a lid disc just above a rim vertex must not darken it)
   const pos = geo.attributes.position, nor = geo.attributes.normal, n = pos.count;
   const col = new Float32Array(n * 3), cache = new Map(), rand = rng(1234);
   const light = new THREE.Vector3(0.4, 1, 0.3).normalize();
@@ -251,7 +252,7 @@ export function rdp(n, err, eps) {
  * front/back: silhouette() rows. Atlas rects frontRect/backRect receive the cropped photos.
  * mpp = metres per source px. Axis is vertical, front photo faces +Z, origin at the bottom centre.
  */
-export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true, capTop = false }) {
+export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5, segs = 8, shrink = 1.5, wobble = false, tip = true, capTop = false, sideRows = null }) {
   const ext = (rows) => ({ top: rows[0].y, bot: rows[rows.length - 1].y,
     lo: Math.min(...rows.map((r) => r.l)), hi: Math.max(...rows.map((r) => r.r)) });
   const F = ext(front), B = ext(back);
@@ -263,10 +264,17 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
     const dc = wobble ? Math.abs(cx(front[i]) - (cx(front[a]) * (1 - t) + cx(front[b]) * t)) : 0;
     return Math.max(dw, dc);
   }, eps);
-  const rows = keep.map((i) => ({ y: front[i].y, r: hw(front[i]), c: wobble ? cx(front[i]) : cx0f }));
+  // sideRows (silhouette of the side view): elliptical rings, half-depth taken from the side outline at the same relative height
+  let rzOf = null;
+  if (sideRows) {
+    const SE = ext(sideRows), k = (F.bot - F.top) / (SE.bot - SE.top);
+    rzOf = (y) => { const f = (y - F.top) / (F.bot - F.top), n = sideRows.length - 1, s = sideRows[Math.min(n, Math.max(0, Math.round(f * n)))];
+      return Math.max(0.5, ((s.r - s.l) / 2 - shrink) * k); };
+  }
+  const rows = keep.map((i) => ({ y: front[i].y, r: hw(front[i]), c: wobble ? cx(front[i]) : cx0f, z: rzOf ? rzOf(front[i].y) : null }));
   if (tip) {   // photo rows run top->bottom: unshift = top tip (skipped when a flat lid disc closes the top), push = bottom tip
-    if (!capTop) rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c });
-    rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c }); }
+    if (!capTop) rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c, z: rzOf ? 0.01 : null });
+    rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c, z: rzOf ? 0.01 : null }); }
   // profile is bottom->top, so reverse (photo y grows downward)
   rows.reverse();
   const bottomY = rows[0].y, scaleB = (B.bot - B.top) / (F.bot - F.top);
@@ -275,11 +283,17 @@ export function photoLathe({ front, back, frontRect, backRect, S, mpp, eps = 1.5
   const half = (isFront) => {
     const pts = rows.map((r) => new THREE.Vector2(r.r * mpp, (bottomY - r.y) * mpp));
     const g = new THREE.LatheGeometry(pts, segs, isFront ? -Math.PI / 2 : Math.PI / 2, Math.PI);
+    g.normalizeNormals();   // three leaves the last ring's normal un-normalized (~1e-3): it quantizes to 0 = black
     const pos = g.attributes.position, uv = g.attributes.uv, nor = g.attributes.normal;
     const ring = rows.length;
     for (let i = 0; i < pos.count; i++) {
       const j = i % ring, off = (rows[j].c - cx0f) * mpp;   // centre-line offset (eggplant bend)
       pos.setX(i, pos.getX(i) + off);
+      if (rows[j].z) {   // ellipse ring: squash z, and fix the horizontal normal (n ~ (x/a^2, z/b^2))
+        const sc = rows[j].z / rows[j].r; pos.setZ(i, pos.getZ(i) * sc);
+        const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i) / sc, l = Math.hypot(nx, ny, nz) || 1;
+        nor.setXYZ(i, nx / l, ny / l, nz / l);
+      }
       const x = pos.getX(i), y = pos.getY(i);
       const ypx = bottomY - y / mpp;
       let u, v;
@@ -325,16 +339,22 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
  * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
  */
-export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g }) {
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, sideCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g, domeTop = 0, alphaCut = false }) {
   const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
   let front = await sil(src, frontCell); const back = await sil(src, backCell);
   if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
   for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
   let back_ = back;
+  if (domeTop) {   // round off a flat-topped silhouette: elliptical taper over the top domeTop fraction of the height
+    const dome = (rows) => { const D = Math.max(2, rows.length * domeTop);
+      return rows.map((r, i) => { if (i >= D) return r; const t = 1 - i / D, f = Math.max(0.12, Math.sqrt(1 - t * t)), c = (r.l + r.r) / 2, h = ((r.r - r.l) / 2) * f;
+        return { ...r, l: c - h, r: c + h }; }); };
+    front = dome(front); back_ = dome(back);
+  }
   if (topCell) {   // flat lid disc replaces the rounded top corners: trim rows narrower than 90% of the lid width
     const trim = (rows) => { const mx = Math.max(...rows.slice(0, 30).map((r) => r.r - r.l)); let i = 0;
       while (i < rows.length - 1 && rows[i].r - rows[i].l < 0.9 * mx) i++; return rows.slice(i); };
-    front = trim(front); back_ = trim(back);
+    front = trim(front); back_ = trim(back_);
   }
   const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r));
     return { x: lo - 1, y: rows[0].y, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 1 }; };
@@ -349,13 +369,16 @@ export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell,
     topRect = { x: backRect.x + backRect.w + 2, y: 0, w: ts, h: ts };
   }
   const S = { w: topRect ? topRect.x + topRect.w : backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h, topRect ? topRect.h : 0) };
-  const atlas = new Atlas(S.w, S.h);
+  const atlas = new Atlas(S.w, S.h, alphaCut);
   const K = key ? [255, 0, 255] : null;
-  await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K);
+  if (alphaCut) {   // real see-through gaps (ginger clefts): atlas alpha from the key, material = MASK
+    for (const [c, r] of [[cf, frontRect], [cb, backRect]]) { const a = await keyCutout(src, c, false); await atlas.raw(a.rgba, a.w, a.h, r); }
+  } else { await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K); }
   if (topRect) await atlas.crop(src, topBox, topRect, K);
   const atlasPng = await atlas.png();
   await fs.writeFile(dir + '/atlas.png', atlasPng);
-  const lathe = photoLathe({ front, back: back_, frontRect, backRect, S, mpp, eps, segs, wobble, capTop: !!topRect });
+  const sideRows = sideCell ? await sil(src, sideCell) : null;   // side view -> elliptical cross-sections (bags)
+  const lathe = photoLathe({ sideRows, front, back: back_, frontRect, backRect, S, mpp, eps, segs, wobble, capTop: !!topRect });
   let geo = lathe.geo;
   if (topRect) {
     const R = lathe.topR, k = 0.97;
@@ -363,7 +386,7 @@ export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell,
   }
   if (zScale !== 1) geo.scale(1, 1, zScale);      // flatten depth (front/side ratio, e.g. mango)
   geo = post(geo); bakeAO(geo);
-  return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+  return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: alphaCut })), atlas: `${S.w}x${S.h}` };
 }
 
 /** Silhouette of an object on a flat key-colour background (default magenta). Absolute source px. */
@@ -371,7 +394,7 @@ export async function silhouetteKey(src, cell, { key = [255, 0, 255], thr = 120,
   const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h })
     .removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, rows = [];
-  const fg = (x, y) => { const i = (y * W + x) * 3; return Math.hypot(data[i] - key[0], data[i + 1] - key[1], data[i + 2] - key[2]) > thr; };
+  const fg = (x, y) => { const i = (y * W + x) * 3; return Math.hypot(data[i] - key[0], data[i + 1] - key[1], data[i + 2] - key[2]) > thr && Math.min(data[i], data[i + 2]) - data[i + 1] < 70; };
   for (let y = 0; y < info.height; y++) {
     let l = -1, r = -1;
     for (let x = 1; x < W - 1; x++) if (fg(x, y) && fg(x + 1, y)) { l = x; break; }
@@ -392,7 +415,7 @@ export function layDown(g) {
 }
 
 /** Cut an object out of a magenta-key photo cell. Returns tight RGBA (alpha 0/255, transparent texels carry nearby object colour). */
-async function keyCutout(src, cell) {
+async function keyCutout(src, cell, trim = true) {
   const { data, info } = await sharp(src).extract({ left: cell.x, top: cell.y, width: cell.w, height: cell.h }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, op = new Uint8Array(W * H);
   let x0 = W, x1 = -1, y0 = H, y1 = -1;
@@ -400,6 +423,7 @@ async function keyCutout(src, cell) {
     const i = (y * W + x) * 3, r = data[i], g = data[i + 1], b = data[i + 2];
     if (Math.min(r, b) - g < 22) { op[y * W + x] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   }
+  if (!trim) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
   const w = x1 - x0 + 1, h = y1 - y0 + 1, out = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) {
     const row = (x) => op[(y + y0) * W + x + x0];
@@ -445,4 +469,41 @@ export async function buildCardProp({ name, out, dir, src, frontCell, backCell, 
   const geo = mergeParts([card(F, rf, 0, false), card(B, rb, Math.PI, false), card(Sd, rs, Math.PI / 2, false), card(Sd, rs, -Math.PI / 2, true)]);
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(0.95), 3));
   return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: true })), atlas: `${S.w}x${S.h}` };
+}
+
+/**
+ * Half-sphere-ish solid (halved squash, bowl-up things): ONE photo of the outside seen along the axis is planar-projected over the whole
+ * dome (no seams; `fit` shrinks the projection so the rim stays inside the photo's silhouette), a second photo of the flat cut face is a disc. profileCell = side view (cut face up) giving the dome profile.
+ * Result: cut face towards +Z, standing on its rim. width = real rim diameter (m).
+ */
+export async function buildDomeProp({ name, out, dir, src, profileCell, domeCell, faceCell, width, segs = 16, eps = 1.6, scale = 1, fit = 0.86 }) {
+  const prof = await silhouetteKey(src, profileCell);
+  const wpx = Math.max(...prof.map((r) => r.r - r.l)), mpp = width / wpx, R = (width / 2) * 0.99;
+  const half = (r) => (r.r - r.l) / 2;
+  const keep = rdp(prof.length, (i, a, b) => { const t = (i - a) / (b - a); return Math.abs(half(prof[i]) - (half(prof[a]) * (1 - t) + half(prof[b]) * t)); }, eps);
+  const H = (prof.length - 1) * mpp;
+  const pts = keep.map((i) => [Math.min(R, Math.max(0.002, half(prof[i]) * mpp)), H - (prof[i].y - prof[0].y) * mpp]).reverse();   // bottom -> top
+  pts.unshift([0.001, pts[0][1] - 0.001]);
+  const box = async (cell) => { const s = await silhouetteKey(src, cell), lo = Math.min(...s.map((r) => r.l));
+    return { x: lo, y: s[0].y, w: Math.max(...s.map((r) => r.r)) - lo + 1, h: s.length }; };
+  const bd = await box(domeCell), bf = await box(faceCell), rd = Math.round;
+  const rd_ = { x: 0, y: 0, w: rd(bd.w * scale), h: rd(bd.h * scale) };
+  const rf = { x: rd_.w + 2, y: 0, w: rd(Math.max(bf.w, bf.h) * scale), h: rd(Math.max(bf.w, bf.h) * scale) };
+  const S = { w: rf.x + rf.w, h: Math.max(rd_.h, rf.h) };
+  const atlas = new Atlas(S.w, S.h), K = [255, 0, 255];
+  await atlas.crop(src, bd, rd_, K); await atlas.crop(src, bf, rf, K);
+  const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
+  const dome = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs * 2);
+  dome.normalizeNormals();
+  dome.rotateX(Math.PI / 2);          // axis -> Z, cut plane faces +Z; viewed from behind (-Z) it is the photo
+  dome.translate(0, 0, -pts[pts.length - 1][1]);
+  const p = dome.attributes.position, uv = dome.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...rectUV(rd_, S, 0.5 - (p.getX(i) / R) * 0.5 * fit, 0.5 - (p.getY(i) / R) * 0.5 * fit));
+  const face = new THREE.CircleGeometry(R, segs * 2);   // faces +Z already
+  const fp = face.attributes.position, fuv = face.attributes.uv, k = 0.97;
+  for (let i = 0; i < fuv.count; i++) fuv.setXY(i, ...rectUV(rf, S, 0.5 + (fp.getX(i) / R) * 0.5 * k, 0.5 - (fp.getY(i) / R) * 0.5 * k));
+  let geo = mergeParts([dome, face]);
+  geo.computeBoundingBox(); const b = geo.boundingBox;
+  geo.translate(0, -b.min.y, -(b.min.z + b.max.z) / 2); bakeAO(geo);
+  return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
 }

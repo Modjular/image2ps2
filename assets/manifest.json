@@ -18,5 +18,17 @@
   {"name": "Black Vinegar", "file": "black-vinegar.glb", "prop": "vinegar"},
   {"name": "Bean Curd", "file": "bean-curd-jar.glb", "prop": "beancurd"},
   {"name": "Doubanjiang", "file": "doubanjiang-jar.glb", "prop": "doubanjiang"},
-  {"name": "Century Eggs", "file": "century-eggs.glb", "prop": "eggs"}
+  {"name": "Century Eggs", "file": "century-eggs.glb", "prop": "eggs"},
+  {"name": "Ramen Cup", "file": "ramen-cup.glb", "prop": "ramencup"},
+  {"name": "Soy Sauce 2", "file": "soy-sauce-2.glb", "prop": "soy2"},
+  {"name": "Rice Bag", "file": "rice-bag.glb", "prop": "ricebag"},
+  {"name": "Coconut Milk", "file": "coconut-milk.glb", "prop": "coconutmilk"},
+  {"name": "Lap Cheong", "file": "lap-cheong.glb", "prop": "lapcheong"},
+  {"name": "Chili Crisp", "file": "chili-crisp.glb", "prop": "chilicrisp"},
+  {"name": "Ginger", "file": "ginger.glb", "prop": "ginger"},
+  {"name": "Kabocha Half", "file": "kabocha-half.glb", "prop": "kabocha"},
+  {"name": "Chili Sauce", "file": "chili-sauce.glb", "prop": "chilisauce"},
+  {"name": "Napa Cabbage 2", "file": "napa-cabbage-2.glb", "prop": "napa2"},
+  {"name": "Kimchi Jar", "file": "kimchi-jar.glb", "prop": "kimchi"},
+  {"name": "Matcha Sticks", "file": "pocky-box.glb", "prop": "pocky"}
 ]
