@@ -1,0 +1,1875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>image2ps2 Prop Editor</title>
+<style>
+  :root { --bg:#14161a; --panel:#1e2126; --panel2:#262a31; --line:#343941; --fg:#e8eaed; --dim:#9aa0a6; --accent:#6ea8fe; --warn:#f2b54a; --bad:#ef6b6b; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.35 system-ui, sans-serif;
+    overflow:hidden; overscroll-behavior:none; -webkit-user-select:none; user-select:none; }
+  body { display:grid; grid-template-columns:1fr 340px; height:100dvh; }
+  #vp { position:relative; min-width:0; min-height:0; }
+  #view { position:absolute; inset:0; touch-action:none; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #panel { background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  @media (max-width:820px) {
+    body { grid-template-columns:1fr; grid-template-rows:1fr 48dvh; }
+    #panel { border-left:0; border-top:1px solid var(--line); }
+  }
+  button, select, input { font:inherit; color:var(--fg); }
+  button { background:#2b2f36; border:1px solid #3a3f47; border-radius:7px; padding:6px 10px; min-height:34px; cursor:pointer; }
+  button:hover { border-color:#566; }
+  button[aria-pressed="true"], button.on { background:var(--accent); color:#0b1220; border-color:var(--accent); }
+  button:disabled { opacity:.4; }
+  select, input[type=text], input[type=number] { background:#14161a; border:1px solid #3a3f47; border-radius:6px; padding:5px 6px; min-height:32px; min-width:0; }
+  input[type=range] { width:100%; accent-color:var(--accent); min-height:26px; }
+  input[type=color] { width:38px; height:32px; padding:0; border:1px solid #3a3f47; border-radius:6px; background:none; }
+  #tools { position:absolute; left:8px; right:8px; top:calc(8px + env(safe-area-inset-top)); display:flex; gap:6px; overflow-x:auto;
+    scrollbar-width:none; padding-bottom:2px; }
+  #tools::-webkit-scrollbar { display:none; }
+  #tools button { flex:none; background:rgba(30,33,38,.9); }
+  #tools .sep { flex:none; width:6px; }
+  #hud { position:absolute; left:10px; bottom:8px; color:var(--dim); font:11px/1.45 ui-monospace, monospace; white-space:pre; pointer-events:none; text-shadow:0 1px 2px #000; }
+  #box { position:absolute; border:1px dashed var(--accent); background:rgba(110,168,254,.12); pointer-events:none; display:none; }
+  #msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--dim); pointer-events:none; text-align:center; padding:16px; }
+  #tabs { display:flex; border-bottom:1px solid var(--line); flex:none; }
+  #tabs button { flex:1; min-width:0; padding:6px 2px; font-size:12.5px; border:0; border-radius:0; background:none; min-height:38px; color:var(--dim); border-bottom:2px solid transparent; }
+  #tabs button[aria-selected="true"] { color:var(--fg); border-bottom-color:var(--accent); }
+  .tab { display:none; overflow:auto; padding:10px 12px 24px; flex:1; min-height:0; -webkit-overflow-scrolling:touch; }
+  .tab.on { display:block; }
+  h4 { margin:14px 0 6px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  h4:first-child { margin-top:0; }
+  .row { display:flex; gap:6px; align-items:center; margin:5px 0; flex-wrap:wrap; }
+  .row > label { color:var(--dim); flex:none; min-width:54px; }
+  .row > input[type=range] { flex:1; min-width:90px; }
+  .row > .v { flex:none; width:44px; text-align:right; color:var(--dim); font:11px ui-monospace, monospace; }
+  .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:5px; }
+  .grid.g3 { grid-template-columns:repeat(3, 1fr); }
+  .grid.g2 { grid-template-columns:repeat(2, 1fr); }
+  .chk { display:flex; align-items:center; gap:6px; color:var(--fg); }
+  .chk input { width:18px; height:18px; accent-color:var(--accent); }
+  .hint { color:var(--dim); font-size:11px; }
+  .warn { color:var(--warn); } .bad { color:var(--bad); }
+  #atlasWrap { position:relative; overflow:auto; border:1px solid var(--line); background:
+    repeating-conic-gradient(#2a2d33 0 25%, #1a1c20 0 50%) 0 0 / 16px 16px; max-height:300px; }
+  #atlasBox { position:relative; width:100%; line-height:0; }
+  #atlasBox canvas { width:100%; height:auto; display:block; image-rendering:pixelated; touch-action:none; }
+  #uvc { position:absolute; left:0; top:0; pointer-events:none; image-rendering:auto !important; }
+  #helpLink { flex:none; text-decoration:none; }
+  #uvBox { position:absolute; border:1px dashed var(--accent); background:rgba(110,168,254,.15); pointer-events:none; display:none; }
+  #stats { font:11px/1.5 ui-monospace, monospace; color:var(--dim); white-space:pre; }
+  .dim { color:var(--dim); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="vp">
+  <div id="view"></div>
+  <div id="box"></div>
+  <div id="tools">
+    <button data-tool="orbit" title="Orbit (1)">Orbit</button>
+    <button data-tool="select" title="Select vertices: tap or drag a box (2)">Select</button>
+    <button data-tool="move" title="Move (3)">Move</button>
+    <button data-tool="rotate" title="Rotate (4)">Rotate</button>
+    <button data-tool="scale" title="Scale (5)">Scale</button>
+    <button data-tool="paint" title="Paint on the model (6)">Paint</button>
+    <button data-tool="ao" title="Paint ambient occlusion (shadow) onto vertices (7)">AO</button>
+    <span class="sep"></span>
+    <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+    <button id="frame" title="Frame object (F)">Frame</button>
+    <a id="helpLink" href="editor-help.html" target="_blank" rel="noopener" title="Open the cheat sheet in a new tab"><button tabindex="-1">Help ↗</button></a>
+  </div>
+  <div id="hud"></div>
+  <div id="msg">Loading…</div>
+</div>
+
+<div id="panel">
+  <div id="tabs" role="tablist">
+    <button role="tab" data-tab="file" aria-selected="true">File</button>
+    <button role="tab" data-tab="mesh" aria-selected="false">Mesh</button>
+    <button role="tab" data-tab="uv" aria-selected="false">UV</button>
+    <button role="tab" data-tab="paint" aria-selected="false">Paint</button>
+    <button role="tab" data-tab="ao" aria-selected="false">AO</button>
+    <button role="tab" data-tab="build" aria-selected="false">Build</button>
+    <button role="tab" data-tab="view" aria-selected="false">View</button>
+  </div>
+
+  <!-- ===== FILE ===== -->
+  <div class="tab on" id="tab-file">
+    <h4>Asset</h4>
+    <div class="row"><select id="assetSel" style="flex:1"></select></div>
+    <div class="row">
+      <button id="openBtn">Open .glb…</button>
+      <button id="restoreBtn" disabled>Restore last session</button>
+      <input type="file" id="fileIn" accept=".glb,.gltf,model/gltf-binary" hidden>
+    </div>
+    <div class="hint">Or drop a .glb on the page. Edits autosave in this browser.</div>
+
+    <h4>Export</h4>
+    <div class="row"><label>Name</label><input type="text" id="outName" style="flex:1" value="prop-edit"></div>
+    <div class="row"><label>Atlas</label>
+      <select id="atlasSize"><option value="128">128 px</option><option value="256">256 px</option><option value="512">512 px</option></select>
+      <label style="min-width:0">WebP</label><input type="range" id="webpQ" min="40" max="100" value="80"><span class="v" id="webpQv">80</span>
+    </div>
+    <div class="row"><button id="dlGlb" style="flex:1" class="on">Download .glb</button><button id="dlPng">Atlas .png</button></div>
+    <div class="hint">The .glb has a WebP atlas but uncompressed geometry. To get the usual ~15 KB, run
+      <code>node tools/optimize.mjs in.glb assets/name.glb</code>, then add a manifest entry.</div>
+
+    <h4>Budget</h4>
+    <div id="stats"></div>
+  </div>
+
+  <!-- ===== MESH ===== -->
+  <div class="tab" id="tab-mesh">
+    <h4>Selection <span class="dim" id="selCount"></span></h4>
+    <div class="grid g3" id="selMode">
+      <button data-m="set" aria-pressed="true">Replace</button><button data-m="add" aria-pressed="false">Add</button><button data-m="sub" aria-pressed="false">Remove</button>
+    </div>
+    <div class="grid" style="margin-top:5px">
+      <button id="selAll">All</button><button id="selNone">None</button><button id="selInv">Invert</button><button id="selGrow">Grow</button>
+    </div>
+    <div class="grid g2" style="margin-top:5px">
+      <button id="selShrink">Shrink</button>
+      <label class="chk"><input type="checkbox" id="through"> Select through</label>
+    </div>
+    <div class="hint">Select tool: tap a vertex or drag a box (two fingers / right-drag to orbit). Shift = add, Alt = remove.</div>
+
+    <h4>Transform</h4>
+    <div class="grid g3">
+      <label class="chk"><input type="checkbox" id="snap"> Snap</label>
+      <label class="chk"><input type="checkbox" id="symX"> Mirror X</label>
+      <label class="chk"><input type="checkbox" id="symZ"> Mirror Z</label>
+    </div>
+    <div class="row"><label class="chk"><input type="checkbox" id="soft"> Soft</label>
+      <input type="range" id="softR" min="1" max="40" value="6"><span class="v" id="softRv">6 cm</span></div>
+    <div class="row"><label>Nudge</label>
+      <input type="number" id="nx" value="0" step="1" style="width:56px"><input type="number" id="ny" value="0" step="1" style="width:56px"><input type="number" id="nz" value="0" step="1" style="width:56px">
+      <span class="dim">mm</span><button id="nudge">Go</button></div>
+
+    <h4>Operations (on selection)</h4>
+    <div class="grid g3">
+      <button id="opSmooth">Smooth</button><button id="opDel">Delete faces</button><button id="opFlip">Flip faces</button>
+    </div>
+    <div class="row"><label>Push/pull</label><input type="number" id="pushAmt" value="5" step="1" style="width:56px"><span class="dim">mm</span>
+      <button id="opPush">Push</button><button id="opPull">Pull</button></div>
+    <div class="row"><label>Normals</label><input type="range" id="nAng" min="0" max="180" value="50"><span class="v" id="nAngv">50°</span>
+      <button id="opNorm">Recompute</button></div>
+    <div class="hint">Recompute smooths across UV seams within the angle; selection only if any, else the whole mesh.</div>
+
+    <h4>Object</h4>
+    <div class="row"><label>W</label><input type="number" id="dW" step="0.005" style="width:72px"><label>H</label><input type="number" id="dH" step="0.005" style="width:72px"><label>D</label><input type="number" id="dD" step="0.005" style="width:72px"></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="dLock" checked> Keep proportions</label><span class="dim">metres</span></div>
+    <div class="grid g3">
+      <button id="flipX">Flip X</button><button id="flipZ">Flip Z</button><button id="ground">Ground + centre</button>
+    </div>
+  </div>
+
+  <!-- ===== UV ===== -->
+  <div class="tab" id="tab-uv">
+    <div id="slot-uv"></div>
+    <h4>UV tool <span class="dim">(drag in the atlas above)</span></h4>
+    <div class="grid" id="utools">
+      <button data-u="select" aria-pressed="true">Select</button><button data-u="move" aria-pressed="false">Move</button>
+      <button data-u="rotate" aria-pressed="false">Rotate</button><button data-u="scale" aria-pressed="false">Scale</button>
+    </div>
+    <div class="grid g2" style="margin-top:5px">
+      <button data-u="hand" aria-pressed="false">Hand (pan when zoomed)</button>
+      <label class="chk"><input type="checkbox" id="uvIsland" checked> Whole island</label>
+    </div>
+    <div class="grid g2" style="margin-top:5px">
+      <label class="chk"><input type="checkbox" id="uvAdd"> Add to selection</label>
+      <label class="chk"><input type="checkbox" id="uvSnap" checked> Snap to pixels</label>
+    </div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="uvCarry"> Move the pixels too <span class="dim">(keeps the look)</span></label>
+    <div class="hint" id="uvHint"></div>
+
+    <h4>Selected faces <span class="dim" id="uvInfo"></span></h4>
+    <div class="grid g2"><button id="uvGrow">Select whole island</button><button id="uvSnapPx">Snap UVs to pixels</button></div>
+    <div class="grid" style="margin-top:5px">
+      <button id="uvRotL" title="Rotate 90° anticlockwise">⟲ 90°</button><button id="uvRotR" title="Rotate 90° clockwise">⟳ 90°</button>
+      <button id="uvFlipU" title="Mirror left↔right">Flip U</button><button id="uvFlipV" title="Mirror top↔bottom">Flip V</button>
+    </div>
+    <div class="grid" style="margin-top:5px">
+      <button id="uvS2">×2</button><button id="uvSH">÷2</button><button id="uvSU">+10%</button><button id="uvSD">−10%</button>
+    </div>
+    <div class="row"><label>Nudge</label><button data-n="-1,0">◀</button><button data-n="0,-1">▲</button><button data-n="0,1">▼</button><button data-n="1,0">▶</button>
+      <input type="number" id="uvStep" value="1" min="1" step="1" style="width:52px"><span class="dim">px</span></div>
+
+    <h4>Project from…</h4>
+    <div class="grid g3" id="uvProj">
+      <button data-pr="z+">Front</button><button data-pr="z-">Back</button><button data-pr="view">Camera</button>
+      <button data-pr="x-">Left</button><button data-pr="x+">Right</button><button data-pr="y+">Top</button>
+    </div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="uvAspect" checked> Keep aspect ratio</label>
+    <div class="hint">Re-maps the selected faces flat from that direction, into the atlas area they use now.</div>
+
+    <h4>Pack</h4>
+    <div class="row"><label>Padding</label><input type="number" id="packPad" value="3" min="0" max="16" style="width:52px"><span class="dim">px</span>
+      <button id="uvPack" style="flex:1">Pack all islands</button></div>
+    <div class="hint">Re-lays every island into the atlas and moves the pixels with them (look unchanged). Shrinks things if they don't fit.</div>
+  </div>
+
+  <!-- ===== PAINT ===== -->
+  <div class="tab" id="tab-paint">
+    <div id="slot-paint"><div id="atlasBlock">
+    <div class="row">
+      <label class="chk" style="margin-right:auto"><input type="checkbox" id="uvShow" checked> UV wire</label>
+      <button data-zoom="1" aria-pressed="true">1×</button><button data-zoom="2" aria-pressed="false">2×</button><button data-zoom="4" aria-pressed="false">4×</button>
+    </div>
+    <div id="atlasWrap"><div id="atlasBox"><canvas id="av"></canvas><canvas id="uvc"></canvas><div id="uvBox"></div></div></div>
+    </div></div>
+    <div class="hint">Paint straight on the atlas here, or on the model with the Paint tool.</div>
+
+    <h4>Brush</h4>
+    <div class="grid" id="ptools">
+      <button data-p="brush" aria-pressed="true">Brush</button><button data-p="erase" aria-pressed="false">Erase α</button>
+      <button data-p="blur" aria-pressed="false">Blur</button><button data-p="clone" aria-pressed="false">Clone</button>
+      <button data-p="pick" aria-pressed="false">Pick</button><button data-p="fill" aria-pressed="false">Fill</button>
+      <button data-p="text" aria-pressed="false">Text</button><button data-p="hand" aria-pressed="false">Hand</button>
+    </div>
+    <div class="row"><label>Colour</label><input type="color" id="pcol" value="#c0402a"><span class="dim" id="cloneHint"></span></div>
+    <div class="row"><label>Size</label><input type="range" id="psize" min="1" max="64" value="8"><span class="v" id="psizev">8</span></div>
+    <div class="row"><label>Hard</label><input type="range" id="phard" min="0" max="100" value="60"><span class="v" id="phardv">60</span></div>
+    <div class="row"><label>Opacity</label><input type="range" id="palpha" min="5" max="100" value="100"><span class="v" id="palphav">100</span></div>
+    <div class="row" id="rowTol"><label>Fill tol</label><input type="range" id="ptol" min="0" max="120" value="24"><span class="v" id="ptolv">24</span></div>
+    <div class="row" id="rowText"><input type="text" id="ptext" value="TEXT" style="flex:1;min-width:80px">
+      <label style="min-width:0">°</label><input type="number" id="prot" value="0" step="15" style="width:56px">
+      <label class="chk"><input type="checkbox" id="pbold" checked> Bold</label></div>
+    <div class="hint" id="toolHint"></div>
+
+    <h4>Adjust <span class="dim">(live preview, then Apply)</span></h4>
+    <div class="row"><label class="chk"><input type="checkbox" id="adjSel"> Selected faces only</label></div>
+    <div id="adjRows"></div>
+    <div class="grid g2"><button id="adjApply" class="on">Apply</button><button id="adjReset">Reset</button></div>
+
+    <h4>Replace colour</h4>
+    <div class="row"><label>From</label><input type="color" id="rcFrom" value="#ffffff"><label style="min-width:0">To</label><input type="color" id="rcTo" value="#ff0000">
+      <label style="min-width:0">Tol</label><input type="range" id="rcTol" min="4" max="160" value="48" style="min-width:60px"></div>
+    <div class="grid g2"><button id="rcPick">Pick “From” (click atlas)</button><button id="rcApply">Replace</button></div>
+  </div>
+
+  <!-- ===== AO ===== -->
+  <div class="tab" id="tab-ao">
+    <div class="hint">AO = baked shadow in the creases, stored per vertex. Use <b>View → AO only</b> to see it by itself.</div>
+    <h4>Bake</h4>
+    <div class="row"><label>Strength</label><input type="range" id="aoStr" min="0" max="100" value="65"><span class="v" id="aoStrv">65</span></div>
+    <div class="row"><label>Reach</label><input type="range" id="aoRad" min="1" max="100" value="33"><span class="v" id="aoRadv">33%</span></div>
+    <div class="row"><label>Samples</label><input type="range" id="aoSmp" min="8" max="128" value="48"><span class="v" id="aoSmpv">48</span></div>
+    <div class="row"><label>Top light</label><input type="range" id="aoLit" min="0" max="40" value="20"><span class="v" id="aoLitv">20</span></div>
+    <div class="grid g2"><button id="aoBake" class="on">Bake AO</button><label class="chk"><input type="checkbox" id="aoSelOnly"> Selection only</label></div>
+    <div class="hint">Reach = how far shadows look for blockers, as a share of the prop's size. “Top light” adds a gentle brighter-on-top tint.</div>
+    <h4>Hand-paint (AO tool in the top bar, or key 7)</h4>
+    <div class="grid" id="aoModes">
+      <button data-ao="dark" aria-pressed="true">Darken</button><button data-ao="light" aria-pressed="false">Lighten</button>
+      <button data-ao="smooth" aria-pressed="false">Smooth</button><button data-ao="reset" aria-pressed="false">Reset</button>
+    </div>
+    <div class="row"><label>Radius</label><input type="range" id="aoBR" min="5" max="150" value="25"><span class="v" id="aoBRv">25 mm</span></div>
+    <div class="row"><label>Amount</label><input type="range" id="aoBS" min="5" max="100" value="40"><span class="v" id="aoBSv">40</span></div>
+    <label class="chk"><input type="checkbox" id="aoShow" checked> Show AO only while painting</label>
+    <h4>Whole prop / selection</h4>
+    <div class="row"><label>Level</label><input type="range" id="aoLevel" min="0" max="100" value="100"><span class="v" id="aoLevelv">100</span></div>
+    <div class="grid g2"><button id="aoFill">Set selected to level</button><button id="aoClear">Clear all (white)</button></div>
+  </div>
+
+  <!-- ===== BUILD ===== -->
+  <div class="tab" id="tab-build">
+    <h4>Shape</h4>
+    <div class="row"><label>Type</label><select id="bType" style="flex:1">
+      <option value="box">Box</option><option value="round">Rounded (pillow) box</option><option value="cyl">Cylinder / jar / cone</option><option value="card">Flat card (cut-out)</option></select></div>
+    <div class="row"><label id="bL1">Width</label><input type="number" id="bA" value="10" step="0.5" min="0.5" style="width:60px">
+      <label id="bL2" style="min-width:0">Height</label><input type="number" id="bB" value="10" step="0.5" min="0.5" style="width:60px">
+      <label id="bL3" style="min-width:0">Depth</label><input type="number" id="bC" value="10" step="0.5" min="0.5" style="width:60px"><span class="dim">cm</span></div>
+    <div class="row"><label>Detail</label><input type="number" id="bSeg" value="2" min="1" max="8" style="width:52px"><span class="dim" id="bSegL">cuts per side</span>
+      <label style="min-width:0" id="bBulgeL">Puff</label><input type="number" id="bBulge" value="6" min="0" step="1" style="width:52px"><span class="dim">mm</span></div>
+    <div class="row"><label>Colour</label><input type="color" id="bCol" value="#b98a5a">
+      <label style="min-width:0">Atlas</label><select id="bAtlas"><option value="128">128</option><option value="256" selected>256</option><option value="512">512</option></select>
+      <label class="chk"><input type="checkbox" id="bLabel" checked> Face labels</label></div>
+    <label class="chk"><input type="checkbox" id="bAO" checked> Bake AO after building</label>
+    <div class="row"><label>Name</label><input type="text" id="bName" value="new-prop" style="flex:1"></div>
+    <div class="grid g2"><button id="bCreate" class="on">New prop (replaces)</button><button id="bAdd">Add as part</button></div>
+    <div class="row"><label>Place part</label><select id="bPlace" style="flex:1"><option value="ground">On the ground, centred</option><option value="top">On top of the prop</option><option value="side">Beside the prop (+X)</option></select></div>
+    <div class="row"><label>Detail px</label><input type="number" id="bDens" value="2" min="0.2" step="0.5" style="width:60px"><span class="dim">atlas px per cm (parts)</span></div>
+    <div class="hint">“New prop” discards the current one — download first. A part is added to the current prop with its own spot in the atlas (the atlas grows if it must), selected and ready to move with the Move tool.</div>
+
+    <h4>Pick faces by direction</h4>
+    <div class="grid g3" id="bDir">
+      <button data-d="0,0,1">Front</button><button data-d="0,0,-1">Back</button><button data-d="0,1,0">Top</button>
+      <button data-d="-1,0,0">Left</button><button data-d="1,0,0">Right</button><button data-d="0,-1,0">Bottom</button>
+    </div>
+    <div class="hint">Selects every face looking that way. Combine with the fill tools below, or use the Mesh / UV tabs on them.</div>
+
+    <h4>Fill the selected faces' texture</h4>
+    <div class="row"><label>Colour</label><input type="color" id="fCol" value="#d9d2c0"><button id="fFill" style="flex:1">Fill with colour</button></div>
+    <div class="row"><label>Image</label><button id="fPick" style="flex:1">Choose image…</button><input type="file" id="fFile" accept="image/*" hidden></div>
+    <div class="row"><label>Fit</label><select id="fFit"><option value="cover">Cover</option><option value="contain">Contain</option><option value="stretch">Stretch</option></select>
+      <select id="fRot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+      <label class="chk"><input type="checkbox" id="fFlip"> Mirror</label></div>
+    <div class="grid g2"><button id="fApply" disabled>Apply image</button><span class="hint" id="fName">no image chosen</span></div>
+    <div class="row"><label>Text</label><input type="text" id="fText" value="LABEL" style="flex:1;min-width:80px"><input type="color" id="fTCol" value="#222222"></div>
+    <div class="row"><label>Size</label><input type="range" id="fTSize" min="4" max="100" value="40"><span class="v" id="fTSizev">40%</span><button id="fStamp">Stamp</button></div>
+  </div>
+
+  <!-- ===== VIEW ===== -->
+  <div class="tab" id="tab-view">
+    <h4>Shading</h4>
+    <div class="grid g3" id="shadeSel">
+      <button data-s="lit" aria-pressed="true">Lit</button><button data-s="unlit" aria-pressed="false">Unlit</button><button data-s="ao" aria-pressed="false">AO only</button>
+      <button data-s="uv" aria-pressed="false">UV checker</button><button data-s="normal" aria-pressed="false">Normals</button><button data-s="flat" aria-pressed="false">Flat</button>
+    </div>
+    <h4>Display</h4>
+    <div class="grid g2">
+      <label class="chk"><input type="checkbox" id="vWire"> Wire overlay</label>
+      <label class="chk"><input type="checkbox" id="vVerts" checked> Vertices</label>
+      <label class="chk"><input type="checkbox" id="vNearest" checked> Nearest filter</label>
+      <label class="chk"><input type="checkbox" id="vBack"> Show backfaces</label>
+      <label class="chk"><input type="checkbox" id="vGrid" checked> Grid</label>
+      <label class="chk"><input type="checkbox" id="vRuler"> 1 m ruler</label>
+      <label class="chk"><input type="checkbox" id="vBg"> Grey bg</label>
+    </div>
+    <h4>Lighting</h4>
+    <div class="grid g2" id="lightSel">
+      <button data-l="gallery" aria-pressed="true">Gallery</button><button data-l="flat" aria-pressed="false">Flat</button>
+      <button data-l="warm" aria-pressed="false">Warm</button><button data-l="harsh" aria-pressed="false">Harsh side</button>
+    </div>
+    <h4>Camera</h4>
+    <div class="grid g3" id="views">
+      <button data-v="front">Front</button><button data-v="back">Back</button><button data-v="persp">3/4</button>
+      <button data-v="left">Left</button><button data-v="right">Right</button><button data-v="top">Top</button>
+    </div>
+    <h4>Keys</h4>
+    <div class="hint">1–7 tools · F frame · A select all · Alt+A none · I invert · Ctrl+Z / Ctrl+Shift+Z undo / redo · [ ] brush size</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const $ = (id) => document.getElementById(id);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// =====================================================================================================================
+// state
+// =====================================================================================================================
+const S = { tool: 'orbit', mode: 'set', through: false, snap: false, symX: false, symZ: false, soft: false, softR: 0.06,
+  shade: 'lit', wire: false, verts: true, nearest: true, back: false, grid: true, ruler: true, bg: false, angle: 50,
+  ptool: 'brush', size: 8, hard: 0.6, alpha: 1, tol: 24, zoom: 1, uvShow: true, webp: 0.8 };
+let curTab = 'file', uvForce = null;
+let assetName = 'prop', alphaMat = false, matSide = THREE.FrontSide;
+
+// mesh data (editable typed arrays that back the BufferGeometry)
+let geo = null, P, N, UV, COL, IDX;
+let nV = 0, nF = 0;
+// position groups: coincident vertices (UV seams) move together
+let G = 0, gOf, gMem, gFaces, gAdj, gp, vFaces, FN, ghash;
+let sel = new Uint8Array(0);
+let selCountN = 0;
+
+// =====================================================================================================================
+// three.js scene
+// =====================================================================================================================
+const host = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161a);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.005, 100);
+camera.position.set(0.4, 0.35, 0.6);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444455, 1.6); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(2, 4, 3); scene.add(sun);
+const grid = new THREE.GridHelper(2, 40, 0x555b66, 0x2c3038); scene.add(grid);
+
+// atlas
+const atlas = document.createElement('canvas'); atlas.width = atlas.height = 256;
+const actx = atlas.getContext('2d', { willReadFrequently: true });
+let tex = null;
+function setAtlasSizeUI() {
+  const v = atlas.width === atlas.height ? String(atlas.width) : `${atlas.width}x${atlas.height}`, sel = $('atlasSize');
+  if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(`${atlas.width}×${atlas.height} (custom)`, v));
+  sel.value = v;
+}
+function makeTexture() {
+  tex?.dispose();
+  tex = new THREE.CanvasTexture(atlas);
+  tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace;
+  applyFilter();
+  for (const m of [matLit, matUnlit]) { m.map = tex; m.needsUpdate = true; }
+}
+function applyFilter() {
+  if (!tex) return;
+  tex.magFilter = S.nearest ? THREE.NearestFilter : THREE.LinearFilter;
+  tex.minFilter = S.nearest ? THREE.NearestMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+  tex.needsUpdate = true;
+}
+const po = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+const matLit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, ...po });
+const matUnlit = new THREE.MeshBasicMaterial({ vertexColors: true, ...po });
+const matAO = new THREE.MeshBasicMaterial({ vertexColors: true, ...po });
+const matFlat = new THREE.MeshLambertMaterial({ color: 0xcccccc, flatShading: true, ...po });
+const matNormal = new THREE.MeshNormalMaterial({ ...po });
+const checker = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.fillStyle = (i + j) & 1 ? '#d9d9d9' : '#555'; x.fillRect(i * 8, j * 8, 8, 8); }
+  x.fillStyle = '#e44'; x.fillRect(0, 0, 8, 8);   // marks the (0,0) corner = top-left of atlas
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; return t;
+})();
+const matChecker = new THREE.MeshBasicMaterial({ map: checker, ...po });
+
+const mesh = new THREE.Mesh(new THREE.BufferGeometry(), matLit);
+mesh.frustumCulled = false;
+scene.add(mesh);
+const wireMesh = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: 0x000000, wireframe: true, transparent: true, opacity: 0.35 }));
+wireMesh.frustumCulled = false; wireMesh.visible = false; scene.add(wireMesh);
+const pts = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true }));
+pts.frustumCulled = false; scene.add(pts);
+const ruler = new THREE.Group();
+for (let i = 0; i < 10; i++) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.1, 0.012), new THREE.MeshBasicMaterial({ color: i & 1 ? 0xffffff : 0xe05050 }));
+  m.position.y = 0.05 + i * 0.1; ruler.add(m);
+}
+ruler.visible = false; scene.add(ruler);
+
+const pivot = new THREE.Object3D(); scene.add(pivot);
+const tc = new TransformControls(camera, renderer.domElement);
+tc.setSpace('world'); tc.setSize(1.1);
+scene.add(tc);
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// =====================================================================================================================
+// mesh topology helpers
+// =====================================================================================================================
+const CELL = 0.001, GTOL = 0.0002;
+const hkey = (x, y, z) => x + ',' + y + ',' + z;
+function hashAdd(g) {
+  const k = hkey(Math.floor(gp[g * 3] / CELL), Math.floor(gp[g * 3 + 1] / CELL), Math.floor(gp[g * 3 + 2] / CELL));
+  (ghash.get(k) || ghash.set(k, []).get(k)).push(g);
+}
+function findGroup(x, y, z, tol) {
+  const r = Math.max(1, Math.ceil(tol / CELL)), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), cz = Math.floor(z / CELL);
+  let best = -1, bd = tol * tol;
+  for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) {
+    const l = ghash.get(hkey(cx + i, cy + j, cz + k)); if (!l) continue;
+    for (const g of l) {
+      const dx = gp[g * 3] - x, dy = gp[g * 3 + 1] - y, dz = gp[g * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz;
+      if (d <= bd) { bd = d; best = g; }
+    }
+  }
+  return best;
+}
+function rebuildTopology() {
+  nV = P.length / 3; nF = IDX.length / 3;
+  gOf = new Int32Array(nV); gMem = []; ghash = new Map();
+  gp = new Float32Array(nV * 3); G = 0;
+  for (let i = 0; i < nV; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const g = findGroup(x, y, z, GTOL);
+    if (g >= 0) { gOf[i] = g; gMem[g].push(i); }
+    else { gp[G * 3] = x; gp[G * 3 + 1] = y; gp[G * 3 + 2] = z; gOf[i] = G; gMem[G] = [i]; hashAdd(G); G++; }
+  }
+  gp = gp.slice(0, G * 3);
+  gFaces = Array.from({ length: G }, () => []); gAdj = Array.from({ length: G }, () => new Set());
+  vFaces = Array.from({ length: nV }, () => []);
+  for (let f = 0; f < nF; f++) {
+    const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2];
+    vFaces[a].push(f); vFaces[b].push(f); vFaces[c].push(f);
+    const ga = gOf[a], gb = gOf[b], gc = gOf[c];
+    gFaces[ga].push(f); if (gb !== ga) gFaces[gb].push(f); if (gc !== ga && gc !== gb) gFaces[gc].push(f);
+    gAdj[ga].add(gb).add(gc); gAdj[gb].add(ga).add(gc); gAdj[gc].add(ga).add(gb);
+  }
+  for (let g = 0; g < G; g++) gAdj[g].delete(g);
+  FN = new Float32Array(nF * 3);
+  sel = new Uint8Array(G); selCountN = 0;
+  mirrorCache = {};
+}
+let mirrorCache = {};
+function mirrorMap(axis) {            // axis 0 = X, 2 = Z -> Int32Array partner group (or -1)
+  if (mirrorCache[axis]) return mirrorCache[axis];
+  const m = new Int32Array(G).fill(-1);
+  for (let g = 0; g < G; g++) {
+    const p = [gp[g * 3], gp[g * 3 + 1], gp[g * 3 + 2]]; p[axis] = -p[axis];
+    m[g] = findGroup(p[0], p[1], p[2], 0.0015);
+  }
+  return (mirrorCache[axis] = m);
+}
+function computeFaceNormals() {
+  for (let f = 0; f < nF; f++) {
+    const a = IDX[f * 3] * 3, b = IDX[f * 3 + 1] * 3, c = IDX[f * 3 + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+    const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    FN[f * 3] = uy * vz - uz * vy; FN[f * 3 + 1] = uz * vx - ux * vz; FN[f * 3 + 2] = ux * vy - uy * vx;
+  }
+}
+/** Smooth normals across position groups within `angle` degrees. `dirtyGroups` (Set) limits the work. */
+function recalcNormals(dirtyGroups, angle = S.angle) {
+  computeFaceNormals();
+  const cosT = Math.cos(angle * Math.PI / 180);
+  let verts;
+  if (dirtyGroups) {
+    verts = new Set();
+    for (const g of dirtyGroups) for (const f of gFaces[g]) { verts.add(IDX[f * 3]); verts.add(IDX[f * 3 + 1]); verts.add(IDX[f * 3 + 2]); }
+  }
+  const each = (i) => {
+    let bx = 0, by = 0, bz = 0;
+    for (const f of vFaces[i]) { bx += FN[f * 3]; by += FN[f * 3 + 1]; bz += FN[f * 3 + 2]; }
+    const bl = Math.hypot(bx, by, bz); if (bl < 1e-12) return;
+    bx /= bl; by /= bl; bz /= bl;
+    let sx = 0, sy = 0, sz = 0;
+    for (const f of gFaces[gOf[i]]) {
+      const x = FN[f * 3], y = FN[f * 3 + 1], z = FN[f * 3 + 2], l = Math.hypot(x, y, z); if (l < 1e-12) continue;
+      if ((x * bx + y * by + z * bz) / l >= cosT) { sx += x; sy += y; sz += z; }
+    }
+    const sl = Math.hypot(sx, sy, sz) || 1;
+    N[i * 3] = sx / sl; N[i * 3 + 1] = sy / sl; N[i * 3 + 2] = sz / sl;
+  };
+  if (verts) verts.forEach(each); else for (let i = 0; i < nV; i++) each(i);
+  geo.attributes.normal.needsUpdate = true;
+}
+function setGroupPos(g, x, y, z) {
+  gp[g * 3] = x; gp[g * 3 + 1] = y; gp[g * 3 + 2] = z;
+  for (const i of gMem[g]) { P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; }
+}
+function posChanged() {
+  geo.boundingSphere = null; geo.boundingBox = null;
+  geo.attributes.position.needsUpdate = true;
+  pts.geometry.attributes.position.needsUpdate = true;
+  wireMesh.geometry = mesh.geometry;
+}
+
+// =====================================================================================================================
+// geometry (re)build
+// =====================================================================================================================
+function setGeometry({ pos, nor, uv, col, idx }, keepSel = false) {
+  const prevSel = keepSel && sel.length ? sel : null;
+  P = pos; N = nor; UV = uv; COL = col; IDX = idx;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(COL, 3));
+  g.setIndex(new THREE.BufferAttribute(IDX, 1));
+  const old = mesh.geometry; geo = g; mesh.geometry = g; wireMesh.geometry = g; old.dispose();
+  rebuildTopology();
+  if (prevSel && prevSel.length === G) { sel = prevSel; selCountN = sel.reduce((a, b) => a + b, 0); }
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(gp, 3));
+  pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(G * 3), 3));
+  pts.geometry.dispose(); pts.geometry = pg;
+  selChanged(true);
+  scheduleMeasure();
+}
+function snapshotArrays() { return { pos: P.slice(), nor: N.slice(), uv: UV.slice(), col: COL.slice(), idx: IDX.slice() }; }
+
+// =====================================================================================================================
+// loading
+// =====================================================================================================================
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+function extractFromGLTF(gltf, name) {
+  gltf.scene.updateMatrixWorld(true);
+  const ms = []; gltf.scene.traverse((o) => { if (o.isMesh) ms.push(o); });
+  if (!ms.length) throw new Error('no mesh in file');
+  const parts = ms.map((m) => { const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); return g; });
+  let vN = 0, iN = 0; parts.forEach((g) => { vN += g.attributes.position.count; iN += g.index ? g.index.count : g.attributes.position.count; });
+  const pos = new Float32Array(vN * 3), nor = new Float32Array(vN * 3), uv = new Float32Array(vN * 2), col = new Float32Array(vN * 3).fill(1), idx = new Uint32Array(iN);
+  let vo = 0, io = 0;
+  for (const g of parts) {
+    const cnt = g.attributes.position.count, a = g.attributes;
+    for (let i = 0; i < cnt; i++) {
+      pos.set([a.position.getX(i), a.position.getY(i), a.position.getZ(i)], (vo + i) * 3);
+      if (a.normal) nor.set([a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i)], (vo + i) * 3);
+      if (a.uv) uv.set([a.uv.getX(i), a.uv.getY(i)], (vo + i) * 2);
+      if (a.color) col.set([a.color.getX(i), a.color.getY(i), a.color.getZ(i)], (vo + i) * 3);
+    }
+    const n = g.index ? g.index.count : cnt;
+    for (let i = 0; i < n; i++) idx[io + i] = vo + (g.index ? g.index.getX(i) : i);
+    vo += cnt; io += n;
+  }
+  const mat = Array.isArray(ms[0].material) ? ms[0].material[0] : ms[0].material;
+  alphaMat = (mat.alphaTest || 0) > 0 || mat.alphaMode === 'MASK'; matSide = mat.side;
+  const img = mat.map?.image;
+  if (img) {
+    atlas.width = img.width; atlas.height = img.height;
+    actx.clearRect(0, 0, atlas.width, atlas.height); actx.drawImage(img, 0, 0);
+  } else { atlas.width = atlas.height = 256; actx.fillStyle = '#888'; actx.fillRect(0, 0, 256, 256); }
+  assetName = name;
+  return { pos, nor, uv, col, idx };
+}
+async function loadBuffer(buf, name) {
+  $('msg').textContent = 'Loading…';
+  const gltf = await new Promise((res, rej) => loader.parse(buf, '', res, rej));
+  const arrays = extractFromGLTF(gltf, name);
+  resetHistory();
+  applyMaterialFlags();
+  makeTexture();
+  setGeometry(arrays);
+  $('outName').value = name + '-edit';
+  setAtlasSizeUI();
+  syncAtlasView(); drawUV(); frame();
+  $('msg').textContent = '';
+  markAtlasDirty(); scheduleMeasure();
+}
+async function loadURL(url, name) {
+  try { await loadBuffer(await (await fetch(url)).arrayBuffer(), name); }
+  catch (e) { $('msg').textContent = 'Failed to load ' + url + ': ' + e.message; console.error(e); }
+}
+function applyMaterialFlags() {
+  for (const m of [matLit, matUnlit, matFlat, matChecker, matNormal]) {
+    m.alphaTest = alphaMat ? 0.5 : 0; m.side = (alphaMat || S.back) ? THREE.DoubleSide : THREE.FrontSide; m.needsUpdate = true;
+  }
+}
+
+// =====================================================================================================================
+// undo / redo
+// =====================================================================================================================
+let undoStack = [], redoStack = [], atlasDirty = true, lastAtlasSnap = null;
+function markAtlasDirty() { atlasDirty = true; }
+function captureState() {
+  if (atlasDirty || !lastAtlasSnap) { lastAtlasSnap = actx.getImageData(0, 0, atlas.width, atlas.height); atlasDirty = false; }
+  return { ...snapshotArrays(), atlas: lastAtlasSnap, alphaMat };
+}
+function snapshot() {
+  cancelAdjust();
+  undoStack.push(captureState()); if (undoStack.length > 60) undoStack.shift();
+  redoStack.length = 0; updateUndoUI(); scheduleSave();
+}
+function applyState(s) {
+  const sizeChanged = atlas.width !== s.atlas.width || atlas.height !== s.atlas.height;
+  atlas.width = s.atlas.width; atlas.height = s.atlas.height;
+  actx.putImageData(s.atlas, 0, 0);
+  lastAtlasSnap = s.atlas; atlasDirty = false;
+  if (sizeChanged) { makeTexture(); setAtlasSizeUI(); } else tex.needsUpdate = true;
+  setGeometry({ pos: s.pos.slice(), nor: s.nor.slice(), uv: s.uv.slice(), col: s.col.slice(), idx: s.idx.slice() }, true);
+  syncAtlasView(); drawUV();
+}
+function undo() { cancelAdjust(); if (!undoStack.length) return; redoStack.push(captureState()); applyState(undoStack.pop()); updateUndoUI(); scheduleSave(); }
+function redo() { cancelAdjust(); if (!redoStack.length) return; undoStack.push(captureState()); applyState(redoStack.pop()); updateUndoUI(); scheduleSave(); }
+function resetHistory() { undoStack = []; redoStack = []; atlasDirty = true; lastAtlasSnap = null; updateUndoUI(); }
+function updateUndoUI() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
+function popUndo() { undoStack.pop(); updateUndoUI(); }
+$('undo').onclick = undo; $('redo').onclick = redo;
+
+// =====================================================================================================================
+// selection
+// =====================================================================================================================
+const _v = new THREE.Vector3();
+function selChanged(rebuild = false) {
+  uvForce = null;
+  selCountN = 0; for (let g = 0; g < G; g++) selCountN += sel[g];
+  const c = pts.geometry.attributes.color;
+  for (let g = 0; g < G; g++) {
+    if (sel[g]) c.setXYZ(g, 1, 0.55, 0.1); else c.setXYZ(g, 0.55, 0.8, 1);
+  }
+  c.needsUpdate = true;
+  $('selCount').textContent = selCountN ? `· ${selCountN} of ${G}` : `· none (${G} verts)`;
+  centrePivot();
+  updateGizmo();
+  drawUV();
+  updateHud();
+}
+function centrePivot() {
+  _v.set(0, 0, 0); let n = 0;
+  for (let g = 0; g < G; g++) if (sel[g]) { _v.x += gp[g * 3]; _v.y += gp[g * 3 + 1]; _v.z += gp[g * 3 + 2]; n++; }
+  if (n) _v.multiplyScalar(1 / n);
+  pivot.position.copy(_v); pivot.quaternion.identity(); pivot.scale.set(1, 1, 1); pivot.updateMatrixWorld(true);
+}
+function updateGizmo() {
+  const m = { move: 'translate', rotate: 'rotate', scale: 'scale' }[S.tool];
+  if (m && selCountN) { tc.setMode(m); tc.attach(pivot); } else tc.detach();
+  tc.visible = !!(m && selCountN);
+  tc.setTranslationSnap(S.snap ? 0.005 : null); tc.setRotationSnap(S.snap ? THREE.MathUtils.degToRad(15) : null); tc.setScaleSnap(S.snap ? 0.05 : null);
+}
+function applySel(list, mode) {
+  if (mode === 'set') sel.fill(0);
+  for (const g of list) sel[g] = mode === 'sub' ? 0 : 1;
+  selChanged();
+}
+$('selAll').onclick = () => { sel.fill(1); selChanged(); };
+$('selNone').onclick = () => { sel.fill(0); selChanged(); };
+$('selInv').onclick = () => { for (let g = 0; g < G; g++) sel[g] ^= 1; selChanged(); };
+$('selGrow').onclick = () => {
+  const add = []; for (let g = 0; g < G; g++) if (sel[g]) for (const h of gAdj[g]) if (!sel[h]) add.push(h);
+  for (const h of add) sel[h] = 1; selChanged();
+};
+$('selShrink').onclick = () => {
+  const rm = []; for (let g = 0; g < G; g++) if (sel[g]) for (const h of gAdj[g]) if (!sel[h]) { rm.push(g); break; }
+  for (const g of rm) sel[g] = 0; selChanged();
+};
+$$('#selMode button').forEach((b) => b.onclick = () => {
+  S.mode = b.dataset.m; $$('#selMode button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+});
+$('through').onchange = (e) => { S.through = e.target.checked; pts.material.depthTest = !S.through; pts.material.needsUpdate = true; };
+
+// ---- picking ----
+const ray = new THREE.Raycaster();
+function groupVisible(g, camPos) {
+  _v.set(gp[g * 3], gp[g * 3 + 1], gp[g * 3 + 2]);
+  const d = _v.distanceTo(camPos); if (d < 1e-6) return true;
+  ray.set(camPos, _v.clone().sub(camPos).normalize()); ray.far = d;
+  const m = mesh.material.side; mesh.material.side = THREE.DoubleSide;
+  const hit = ray.intersectObject(mesh, false)[0];
+  mesh.material.side = m;
+  return !hit || hit.distance > d - Math.max(0.002, d * 0.01);
+}
+function toScreen(g, rect) {
+  _v.set(gp[g * 3], gp[g * 3 + 1], gp[g * 3 + 2]).project(camera);
+  return { x: (_v.x * 0.5 + 0.5) * rect.width, y: (-_v.y * 0.5 + 0.5) * rect.height, z: _v.z };
+}
+function pickTap(px, py, rect) {
+  let best = -1, bd = 22 * 22; const cands = [];
+  for (let g = 0; g < G; g++) {
+    const s = toScreen(g, rect); if (s.z > 1 || s.z < -1) continue;
+    const d = (s.x - px) ** 2 + (s.y - py) ** 2; if (d < bd) cands.push([d, g]);
+  }
+  cands.sort((a, b) => a[0] - b[0]);
+  for (const [, g] of cands.slice(0, 12)) { if (S.through || groupVisible(g, camera.position)) { best = g; break; } }
+  return best;
+}
+function boxSelect(x0, y0, x1, y1, rect) {
+  const lo = [Math.min(x0, x1), Math.min(y0, y1)], hi = [Math.max(x0, x1), Math.max(y0, y1)], out = [];
+  for (let g = 0; g < G; g++) {
+    const s = toScreen(g, rect);
+    if (s.z > 1 || s.x < lo[0] || s.x > hi[0] || s.y < lo[1] || s.y > hi[1]) continue;
+    if (S.through || groupVisible(g, camera.position)) out.push(g);
+  }
+  return out;
+}
+
+// =====================================================================================================================
+// transform (gizmo)
+// =====================================================================================================================
+let xf = null;
+const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _p = new THREE.Vector3();
+function computeAffected() {
+  const list = [], selList = []; for (let g = 0; g < G; g++) if (sel[g]) selList.push(g);
+  const w = new Map(); selList.forEach((g) => w.set(g, 1));
+  if (S.soft) {
+    const r = S.softR, r2 = r * r;
+    for (let g = 0; g < G; g++) {
+      if (sel[g]) continue;
+      let d2 = Infinity;
+      for (const s of selList) { const dx = gp[g * 3] - gp[s * 3], dy = gp[g * 3 + 1] - gp[s * 3 + 1], dz = gp[g * 3 + 2] - gp[s * 3 + 2]; const d = dx * dx + dy * dy + dz * dz; if (d < d2) d2 = d; }
+      if (d2 < r2) { const t = 1 - d2 / r2; w.set(g, t * t); }
+    }
+  }
+  for (const [g, wt] of w) list.push({ g, w: wt, x: gp[g * 3], y: gp[g * 3 + 1], z: gp[g * 3 + 2] });
+  return list;
+}
+tc.addEventListener('dragging-changed', (e) => {
+  controls.enabled = !e.value;
+  if (e.value) {
+    snapshot();
+    xf = { start: new THREE.Matrix4().compose(pivot.position, pivot.quaternion, pivot.scale), list: computeAffected(), moved: false };
+    xf.inv = xf.start.clone().invert();
+    if (S.symX) mirrorMap(0); if (S.symZ) mirrorMap(2);
+  } else if (xf) {
+    if (!xf.moved) popUndo();
+    xf = null; centrePivot(); recalcNormals(null, S.angle); scheduleMeasure(); scheduleSave(); drawUV();
+  }
+});
+tc.addEventListener('objectChange', () => {
+  if (!xf) return;
+  xf.moved = true;
+  _m.compose(pivot.position, pivot.quaternion, pivot.scale).multiply(xf.inv);
+  const fin = new Map();
+  for (const a of xf.list) {
+    _p.set(a.x, a.y, a.z).applyMatrix4(_m);
+    fin.set(a.g, [a.x + (_p.x - a.x) * a.w, a.y + (_p.y - a.y) * a.w, a.z + (_p.z - a.z) * a.w]);
+  }
+  for (const [axis, on] of [[0, S.symX], [2, S.symZ]]) {
+    if (!on) continue;
+    const mm = mirrorMap(axis);
+    for (const g of [...fin.keys()]) {
+      const h = mm[g]; if (h < 0) continue;
+      const v = fin.get(g);
+      if (h === g) { v[axis] = 0; continue; }
+      if (fin.has(h) && h < g) continue;     // handled from the other side
+      const c = v.slice(); c[axis] = -c[axis]; fin.set(h, c);
+    }
+  }
+  for (const [g, v] of fin) setGroupPos(g, v[0], v[1], v[2]);
+  recalcNormals(new Set(fin.keys()));
+  posChanged();
+});
+
+// =====================================================================================================================
+// mesh operations
+// =====================================================================================================================
+function selGroups() { const l = []; for (let g = 0; g < G; g++) if (sel[g]) l.push(g); return l; }
+function need(msg = 'Select some vertices first') { if (!selCountN) { flash(msg); return false; } return true; }
+let flashT; function flash(m) { const h = $('msg'); h.textContent = m; h.style.alignItems = 'end'; clearTimeout(flashT); flashT = setTimeout(() => { h.textContent = ''; }, 1600); }
+function afterOp(dirty) { recalcNormals(dirty); posChanged(); centrePivot(); updateHud(); scheduleMeasure(); drawUV(); }
+
+$('nudge').onclick = () => {
+  if (!need()) return;
+  const d = ['nx', 'ny', 'nz'].map((id) => (parseFloat($(id).value) || 0) / 1000); if (!d.some(Boolean)) return;
+  snapshot();
+  const fin = new Map(); for (const g of selGroups()) fin.set(g, [gp[g * 3] + d[0], gp[g * 3 + 1] + d[1], gp[g * 3 + 2] + d[2]]);
+  for (const [axis, on] of [[0, S.symX], [2, S.symZ]]) if (on) {
+    const mm = mirrorMap(axis);
+    for (const g of [...fin.keys()]) { const h = mm[g]; if (h < 0) continue; const v = fin.get(g); if (h === g) { v[axis] = 0; continue; } if (fin.has(h) && h < g) continue; const c = v.slice(); c[axis] = -c[axis]; fin.set(h, c); }
+  }
+  for (const [g, v] of fin) setGroupPos(g, ...v);
+  afterOp(new Set(fin.keys()));
+};
+$('opSmooth').onclick = () => {
+  if (!need()) return; snapshot();
+  const l = selGroups(), out = [];
+  for (const g of l) {
+    const nb = [...gAdj[g]]; if (!nb.length) { out.push(null); continue; }
+    let x = 0, y = 0, z = 0; for (const h of nb) { x += gp[h * 3]; y += gp[h * 3 + 1]; z += gp[h * 3 + 2]; }
+    x /= nb.length; y /= nb.length; z /= nb.length;
+    out.push([gp[g * 3] * 0.5 + x * 0.5, gp[g * 3 + 1] * 0.5 + y * 0.5, gp[g * 3 + 2] * 0.5 + z * 0.5]);
+  }
+  l.forEach((g, i) => out[i] && setGroupPos(g, ...out[i]));
+  afterOp(new Set(l));
+};
+function pushPull(sign) {
+  if (!need()) return; snapshot();
+  const amt = (parseFloat($('pushAmt').value) || 0) / 1000 * sign, l = selGroups();
+  const nrm = l.map((g) => { let x = 0, y = 0, z = 0; for (const i of gMem[g]) { x += N[i * 3]; y += N[i * 3 + 1]; z += N[i * 3 + 2]; } const m = Math.hypot(x, y, z) || 1; return [x / m, y / m, z / m]; });
+  l.forEach((g, i) => setGroupPos(g, gp[g * 3] + nrm[i][0] * amt, gp[g * 3 + 1] + nrm[i][1] * amt, gp[g * 3 + 2] + nrm[i][2] * amt));
+  afterOp(new Set(l));
+}
+$('opPush').onclick = () => pushPull(1); $('opPull').onclick = () => pushPull(-1);
+function facesFullySelected() { const l = []; for (let f = 0; f < nF; f++) if (sel[gOf[IDX[f * 3]]] && sel[gOf[IDX[f * 3 + 1]]] && sel[gOf[IDX[f * 3 + 2]]]) l.push(f); return l; }
+$('opFlip').onclick = () => {
+  if (!need()) return; const fl = facesFullySelected(); if (!fl.length) return flash('No faces fully inside the selection');
+  snapshot();
+  const dirty = new Set();
+  for (const f of fl) { const t = IDX[f * 3 + 1]; IDX[f * 3 + 1] = IDX[f * 3 + 2]; IDX[f * 3 + 2] = t; dirty.add(gOf[IDX[f * 3]]); dirty.add(gOf[IDX[f * 3 + 1]]); dirty.add(gOf[IDX[f * 3 + 2]]); }
+  geo.index.needsUpdate = true; afterOp(dirty);
+};
+$('opDel').onclick = () => {
+  if (!need()) return; const fl = new Set(facesFullySelected()); if (!fl.size) return flash('No faces fully inside the selection');
+  snapshot();
+  const keep = []; for (let f = 0; f < nF; f++) if (!fl.has(f)) keep.push(f);
+  const remap = new Int32Array(nV).fill(-1); let n = 0;
+  for (const f of keep) for (let k = 0; k < 3; k++) { const i = IDX[f * 3 + k]; if (remap[i] < 0) remap[i] = n++; }
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3), idx = new Uint32Array(keep.length * 3);
+  for (let i = 0; i < nV; i++) { const j = remap[i]; if (j < 0) continue; pos.set(P.subarray(i * 3, i * 3 + 3), j * 3); nor.set(N.subarray(i * 3, i * 3 + 3), j * 3); uv.set(UV.subarray(i * 2, i * 2 + 2), j * 2); col.set(COL.subarray(i * 3, i * 3 + 3), j * 3); }
+  keep.forEach((f, k) => { for (let c = 0; c < 3; c++) idx[k * 3 + c] = remap[IDX[f * 3 + c]]; });
+  setGeometry({ pos, nor, uv, col, idx });
+};
+$('opNorm').onclick = () => {
+  snapshot(); const l = selGroups();
+  recalcNormals(l.length ? new Set(l) : null, S.angle); posChanged();
+};
+$('nAng').oninput = (e) => { S.angle = +e.target.value; $('nAngv').textContent = S.angle + '°'; };
+
+// ---- whole-object ----
+function bounds() {
+  const b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (let i = 0; i < nV; i++) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < b.min[k]) b.min[k] = v; if (v > b.max[k]) b.max[k] = v; }
+  return b;
+}
+function refreshDims() { if (!nV) return; const b = bounds(); [['dW', 0], ['dH', 1], ['dD', 2]].forEach(([id, k]) => { if (document.activeElement !== $(id)) $(id).value = (b.max[k] - b.min[k]).toFixed(3); }); }
+function scaleObject(sx, sy, sz) {
+  for (let g = 0; g < G; g++) setGroupPos(g, gp[g * 3] * sx, gp[g * 3 + 1] * sy, gp[g * 3 + 2] * sz);
+  for (let i = 0; i < nV; i++) {
+    const x = N[i * 3] / sx, y = N[i * 3 + 1] / sy, z = N[i * 3 + 2] / sz, l = Math.hypot(x, y, z) || 1;
+    N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l;
+  }
+  geo.attributes.normal.needsUpdate = true; posChanged();
+}
+['dW', 'dH', 'dD'].forEach((id, axis) => $(id).onchange = () => {
+  const b = bounds(), cur = b.max[axis] - b.min[axis], want = parseFloat($(id).value);
+  if (!(want > 0.001) || cur < 1e-6) return refreshDims();
+  snapshot();
+  const f = want / cur, s = [1, 1, 1];
+  if ($('dLock').checked) s.fill(f); else s[axis] = f;
+  scaleObject(...s); centrePivot(); refreshDims(); scheduleMeasure(); updateHud();
+});
+function ground() {
+  const b = bounds(), dx = -(b.min[0] + b.max[0]) / 2, dy = -b.min[1], dz = -(b.min[2] + b.max[2]) / 2;
+  for (let g = 0; g < G; g++) setGroupPos(g, gp[g * 3] + dx, gp[g * 3 + 1] + dy, gp[g * 3 + 2] + dz);
+  posChanged(); centrePivot(); refreshDims(); updateHud();
+}
+$('ground').onclick = () => { snapshot(); ground(); scheduleMeasure(); };
+function flipAxis(axis) {
+  snapshot();
+  for (let g = 0; g < G; g++) { const p = [gp[g * 3], gp[g * 3 + 1], gp[g * 3 + 2]]; p[axis] = -p[axis]; setGroupPos(g, ...p); }
+  for (let i = 0; i < nV; i++) N[i * 3 + axis] = -N[i * 3 + axis];
+  for (let f = 0; f < nF; f++) { const t = IDX[f * 3 + 1]; IDX[f * 3 + 1] = IDX[f * 3 + 2]; IDX[f * 3 + 2] = t; }
+  geo.attributes.normal.needsUpdate = true; geo.index.needsUpdate = true; mirrorCache = {}; posChanged(); centrePivot();
+}
+$('flipX').onclick = () => flipAxis(0); $('flipZ').onclick = () => flipAxis(2);
+$('snap').onchange = (e) => { S.snap = e.target.checked; updateGizmo(); };
+$('symX').onchange = (e) => { S.symX = e.target.checked; };
+$('symZ').onchange = (e) => { S.symZ = e.target.checked; };
+$('soft').onchange = (e) => { S.soft = e.target.checked; };
+$('softR').oninput = (e) => { S.softR = e.target.value / 100; $('softRv').textContent = e.target.value + ' cm'; };
+
+// =====================================================================================================================
+// viewport input: tools, picking, box select, painting on the model
+// =====================================================================================================================
+function setTool(t) {
+  S.tool = t;
+  $$('#tools [data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  if (t === 'ao') beginAOView(); else endAOView();
+  const leftFree = t === 'orbit' || t === 'move' || t === 'rotate' || t === 'scale';
+  controls.mouseButtons = { LEFT: leftFree ? THREE.MOUSE.ROTATE : -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: leftFree ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE };
+  controls.touches = { ONE: leftFree ? THREE.TOUCH.ROTATE : -1, TWO: THREE.TOUCH.DOLLY_PAN };
+  renderer.domElement.style.cursor = t === 'select' ? 'crosshair' : t === 'paint' ? 'cell' : '';
+  updateGizmo();
+}
+$$('#tools [data-tool]').forEach((b) => b.onclick = () => setTool(b.dataset.tool));
+
+const dom = renderer.domElement, boxEl = $('box');
+let gest = null; const pointers = new Set();
+dom.addEventListener('pointerdown', (e) => {
+  pointers.add(e.pointerId);
+  if (pointers.size > 1) { gest = null; boxEl.style.display = 'none'; endStroke(); return; }
+  if (e.button !== 0) return;
+  const r = dom.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (S.tool === 'paint' || S.tool === 'ao') { if (!tc.dragging) { gest = { paint: true, ao: S.tool === 'ao' }; (gest.ao ? aoAt3D : paintAt3D)(x, y, r, true); } return; }
+  if (S.tool === 'orbit') return;
+  gest = { x, y, t: performance.now(), box: false, shift: e.shiftKey, alt: e.altKey, wasGizmo: tc.dragging };
+});
+dom.addEventListener('pointermove', (e) => {
+  if (!gest) return;
+  const r = dom.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (gest.paint) { (gest.ao ? aoAt3D : paintAt3D)(x, y, r, false); return; }
+  if (S.tool === 'select' && !gest.wasGizmo && (gest.box || Math.hypot(x - gest.x, y - gest.y) > 6)) {
+    gest.box = true;
+    Object.assign(boxEl.style, { display: 'block', left: Math.min(x, gest.x) + 'px', top: Math.min(y, gest.y) + 'px', width: Math.abs(x - gest.x) + 'px', height: Math.abs(y - gest.y) + 'px' });
+  }
+});
+function finishPointer(e) {
+  pointers.delete(e.pointerId);
+  if (!gest) return;
+  const g = gest; gest = null; boxEl.style.display = 'none';
+  if (g.paint) { g.ao ? endAO() : endStroke(); return; }
+  if (e.type === 'pointercancel' || g.wasGizmo || tc.dragging) return;
+  const r = dom.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const mode = g.shift ? 'add' : g.alt ? 'sub' : S.mode;
+  if (g.box) { applySel(boxSelect(g.x, g.y, x, y, r), mode); return; }
+  if (Math.hypot(x - g.x, y - g.y) > 6 || performance.now() - g.t > 500) return;
+  const hit = pickTap(x, y, r);
+  if (hit >= 0) applySel([hit], mode === 'set' ? 'set' : mode);
+  else if (mode === 'set') { sel.fill(0); selChanged(); }
+}
+dom.addEventListener('pointerup', finishPointer); dom.addEventListener('pointercancel', finishPointer);
+dom.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// =====================================================================================================================
+// atlas painting
+// =====================================================================================================================
+const av = $('av'), avx = av.getContext('2d'), uvc = $('uvc'), uvx = uvc.getContext('2d');
+let syncQ = false;
+function syncAtlasView() {
+  if (syncQ) return; syncQ = true;
+  requestAnimationFrame(() => {
+    syncQ = false;
+    if (av.width !== atlas.width || av.height !== atlas.height) { av.width = atlas.width; av.height = atlas.height; }
+    avx.clearRect(0, 0, av.width, av.height); avx.drawImage(atlas, 0, 0);
+    tex && (tex.needsUpdate = true);
+  });
+}
+function drawUV() {
+  const W = atlas.width * 4, H = atlas.height * 4;
+  if (uvc.width !== W || uvc.height !== H) { uvc.width = W; uvc.height = H; }
+  uvc.style.width = av.clientWidth + 'px'; uvc.style.height = av.clientHeight + 'px';
+  uvx.clearRect(0, 0, W, H);
+  if (!S.uvShow || !nF) return;
+  uvx.lineWidth = 1; uvx.strokeStyle = 'rgba(255,255,255,.35)'; uvx.beginPath();
+  const X = (i) => UV[i * 2] * W, Y = (i) => UV[i * 2 + 1] * H;
+  for (let f = 0; f < nF; f++) { const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2]; uvx.moveTo(X(a), Y(a)); uvx.lineTo(X(b), Y(b)); uvx.lineTo(X(c), Y(c)); uvx.closePath(); }
+  uvx.stroke();
+  const tf = selCountN ? targetFaces() : [];
+  if (tf.length) {
+    uvx.fillStyle = 'rgba(255,140,30,.35)'; uvx.strokeStyle = 'rgba(255,170,60,.9)'; uvx.beginPath();
+    for (const f of tf) { const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2]; uvx.moveTo(X(a), Y(a)); uvx.lineTo(X(b), Y(b)); uvx.lineTo(X(c), Y(c)); uvx.closePath(); }
+    uvx.fill(); uvx.stroke();
+    if (curTab === 'uv') {
+      const b = uvBounds(tf), k = 4;
+      uvx.setLineDash([8, 6]); uvx.strokeStyle = '#6ea8fe'; uvx.lineWidth = 2;
+      uvx.strokeRect(b.x0 * k, b.y0 * k, (b.x1 - b.x0) * k, (b.y1 - b.y0) * k); uvx.setLineDash([]);
+      $('uvInfo').textContent = `· ${tf.length} faces, ${Math.round(b.x1 - b.x0)}×${Math.round(b.y1 - b.y0)} px`;
+    }
+  } else if (curTab === 'uv') $('uvInfo').textContent = '· none';
+}
+const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+let stroke = null, cloneSrc = null, pickingFrom = false;
+function beginStroke() { if (stroke) return; snapshot(); markAtlasDirty(); stroke = { last: null, off: null }; }
+function endStroke() { if (!stroke) return; stroke = null; markAtlasDirty(); scheduleMeasure(); scheduleSave(); }
+function strokeTo(x, y, seam = false) {
+  const t = S.ptool;
+  if (t === 'pick') { const d = actx.getImageData(clamp(x | 0, 0, atlas.width - 1), clamp(y | 0, 0, atlas.height - 1), 1, 1).data; $('pcol').value = '#' + [...d.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join(''); return; }
+  if (t === 'fill') { if (!stroke.last) { floodFill(x | 0, y | 0); stroke.last = { x, y }; } return; }
+  if (t === 'text') { if (!stroke.last) { stampText(x, y); stroke.last = { x, y }; } return; }
+  if (t === 'clone' && !stroke.last) {
+    if (!cloneSrc) { stroke.nosrc = true; flash('Alt-click / tap “Pick source” first'); return; }
+    stroke.off = { x: cloneSrc.x - x, y: cloneSrc.y - y };
+  }
+  if (stroke.nosrc) return;
+  const l = stroke.last;
+  if (!l || seam) dab(x, y); else {
+    const d = Math.hypot(x - l.x, y - l.y), step = Math.max(1, S.size * 0.25), n = Math.max(1, Math.ceil(d / step));
+    for (let i = 1; i <= n; i++) dab(l.x + (x - l.x) * i / n, l.y + (y - l.y) * i / n);
+  }
+  stroke.last = { x, y }; syncAtlasView();
+}
+function dab(x, y) {
+  const r = Math.max(0.5, S.size), t = S.ptool;
+  if (t === 'brush' || t === 'erase') {
+    const [cr, cg, cb] = t === 'erase' ? [0, 0, 0] : hex2rgb($('pcol').value);
+    const gr = actx.createRadialGradient(x, y, r * S.hard, x, y, r);
+    gr.addColorStop(0, `rgba(${cr},${cg},${cb},${S.alpha})`); gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+    actx.save(); actx.globalCompositeOperation = t === 'erase' ? 'destination-out' : 'source-over';
+    actx.fillStyle = gr; actx.beginPath(); actx.arc(x, y, r, 0, 7); actx.fill(); actx.restore();
+    if (t === 'brush' && S.hard >= 0.98) { /* hard brush: crisp disc */ }
+  } else if (t === 'blur') {
+    const x0 = clamp(Math.floor(x - r), 0, atlas.width - 1), y0 = clamp(Math.floor(y - r), 0, atlas.height - 1);
+    const w = Math.min(atlas.width - x0, Math.ceil(r * 2)), h = Math.min(atlas.height - y0, Math.ceil(r * 2)); if (w < 2 || h < 2) return;
+    const im = actx.getImageData(x0, y0, w, h), src = im.data.slice(), d = im.data;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const fall = clamp(1 - Math.hypot(x0 + i - x, y0 + j - y) / r, 0, 1) * S.alpha; if (fall <= 0) continue;
+      const o = (j * w + i) * 4; let a0 = 0, a1 = 0, a2 = 0, a3 = 0, n = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ii = clamp(i + di, 0, w - 1), jj = clamp(j + dj, 0, h - 1), q = (jj * w + ii) * 4; a0 += src[q]; a1 += src[q + 1]; a2 += src[q + 2]; a3 += src[q + 3]; n++;
+      }
+      d[o] += (a0 / n - d[o]) * fall; d[o + 1] += (a1 / n - d[o + 1]) * fall; d[o + 2] += (a2 / n - d[o + 2]) * fall; d[o + 3] += (a3 / n - d[o + 3]) * fall;
+    }
+    actx.putImageData(im, x0, y0);
+  } else if (t === 'clone') {
+    const d = Math.ceil(r * 2) + 2, tc2 = dab.tmp || (dab.tmp = document.createElement('canvas')); tc2.width = tc2.height = d;
+    const c2 = tc2.getContext('2d'); c2.clearRect(0, 0, d, d);
+    const sx = Math.round(x + stroke.off.x - d / 2), sy = Math.round(y + stroke.off.y - d / 2);
+    c2.drawImage(atlas, sx, sy, d, d, 0, 0, d, d);
+    const gr = c2.createRadialGradient(d / 2, d / 2, r * S.hard, d / 2, d / 2, r);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c2.globalCompositeOperation = 'destination-in'; c2.fillStyle = gr; c2.fillRect(0, 0, d, d);
+    actx.save(); actx.globalAlpha = S.alpha; actx.drawImage(tc2, Math.round(x - d / 2), Math.round(y - d / 2)); actx.restore();
+  }
+}
+function floodFill(x, y) {
+  const W = atlas.width, H = atlas.height; if (x < 0 || y < 0 || x >= W || y >= H) return;
+  const im = actx.getImageData(0, 0, W, H), d = im.data, o0 = (y * W + x) * 4, t0 = [d[o0], d[o0 + 1], d[o0 + 2], d[o0 + 3]];
+  const [fr, fg, fb] = hex2rgb($('pcol').value), tol2 = S.tol * S.tol * 3, seen = new Uint8Array(W * H), st = [x + y * W];
+  const ok = (o) => (d[o] - t0[0]) ** 2 + (d[o + 1] - t0[1]) ** 2 + (d[o + 2] - t0[2]) ** 2 + (d[o + 3] - t0[3]) ** 2 / 4 <= tol2;
+  while (st.length) {
+    const p = st.pop(); if (seen[p]) continue; seen[p] = 1; const o = p * 4; if (!ok(o)) continue;
+    d[o] = d[o] + (fr - d[o]) * S.alpha; d[o + 1] = d[o + 1] + (fg - d[o + 1]) * S.alpha; d[o + 2] = d[o + 2] + (fb - d[o + 2]) * S.alpha; d[o + 3] = Math.max(d[o + 3], S.alpha * 255);
+    const px = p % W; if (px > 0) st.push(p - 1); if (px < W - 1) st.push(p + 1); if (p >= W) st.push(p - W); if (p < W * (H - 1)) st.push(p + W);
+  }
+  actx.putImageData(im, 0, 0); syncAtlasView();
+}
+function stampText(x, y) {
+  actx.save(); actx.translate(x, y); actx.rotate(THREE.MathUtils.degToRad(parseFloat($('prot').value) || 0));
+  actx.font = `${$('pbold').checked ? 'bold ' : ''}${S.size * 2}px system-ui, sans-serif`; actx.textAlign = 'center'; actx.textBaseline = 'middle';
+  actx.globalAlpha = S.alpha; actx.fillStyle = $('pcol').value; actx.fillText($('ptext').value, 0, 0); actx.restore(); syncAtlasView();
+}
+// --- on the model
+let last3 = null;
+function paintAt3D(px, py, r, first) {
+  if (S.ptool === 'hand') return;
+  ray.setFromCamera({ x: px / r.width * 2 - 1, y: -(py / r.height) * 2 + 1 }, camera); ray.far = Infinity;
+  const m = mesh.material.side; mesh.material.side = THREE.DoubleSide;
+  const hit = ray.intersectObject(mesh, false)[0]; mesh.material.side = m;
+  if (!hit || !hit.uv) { last3 = null; return; }
+  const x = hit.uv.x * atlas.width, y = hit.uv.y * atlas.height;
+  if (first) {
+    if (S.ptool === 'clone' && (pickingSrc || altDown)) { cloneSrc = { x, y }; pickingSrc = false; updateCloneUI(); gest = null; return; }
+    beginStroke();
+  }
+  if (!stroke) return;
+  const seam = !last3 || Math.hypot(x - last3.x, y - last3.y) > atlas.width * 0.2;
+  strokeTo(x, y, seam); last3 = { x, y };
+}
+let pickingSrc = false, altDown = false;
+addEventListener('keydown', (e) => { if (e.key === 'Alt') altDown = true; }); addEventListener('keyup', (e) => { if (e.key === 'Alt') altDown = false; });
+// --- on the atlas view
+const avBox = $('atlasBox');
+function atlasXY(e) { const r = av.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * atlas.width, y: (e.clientY - r.top) / r.height * atlas.height }; }
+let avDrag = null;
+av.addEventListener('pointerdown', (e) => {
+  if (curTab === 'uv') return uvDown(e);
+  const { x, y } = atlasXY(e);
+  if (pickingFrom) { const d = actx.getImageData(clamp(x | 0, 0, atlas.width - 1), clamp(y | 0, 0, atlas.height - 1), 1, 1).data; $('rcFrom').value = '#' + [...d.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join(''); pickingFrom = false; $('rcPick').classList.remove('on'); return; }
+  if (S.ptool === 'hand') { avDrag = { x: e.clientX, y: e.clientY, sl: $('atlasWrap').scrollLeft, st: $('atlasWrap').scrollTop }; av.setPointerCapture(e.pointerId); return; }
+  if (S.ptool === 'clone' && (pickingSrc || e.altKey)) { cloneSrc = { x, y }; pickingSrc = false; updateCloneUI(); return; }
+  av.setPointerCapture(e.pointerId); beginStroke(); strokeTo(x, y, true);
+});
+av.addEventListener('pointermove', (e) => {
+  if (curTab === 'uv') return uvMove(e);
+  if (avDrag) { $('atlasWrap').scrollLeft = avDrag.sl - (e.clientX - avDrag.x); $('atlasWrap').scrollTop = avDrag.st - (e.clientY - avDrag.y); return; }
+  if (stroke) { const { x, y } = atlasXY(e); strokeTo(x, y); }
+});
+const avEnd = (e) => { if (curTab === 'uv') return uvUp(e); avDrag = null; endStroke(); };
+av.addEventListener('pointerup', avEnd); av.addEventListener('pointercancel', avEnd);
+
+function updateCloneUI() { $('cloneHint').textContent = S.ptool === 'clone' ? (pickingSrc ? 'tap a source…' : cloneSrc ? `src ${cloneSrc.x | 0},${cloneSrc.y | 0}` : 'no source') : ''; }
+const HINTS = { brush: 'Drag to paint.', erase: 'Removes alpha (only visible on cut-out props).', blur: 'Softens seams, glare and dieline bleed.',
+  clone: 'Alt-click (or press “Pick source” below) to set the source, then paint.', pick: 'Click to sample a colour.', fill: 'Click a region to flood-fill.',
+  text: 'Click to stamp the text; size = font px / 2.', hand: 'Drag to pan the atlas when zoomed.' };
+function setPTool(t) {
+  S.ptool = t; $$('#ptools button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === t)));
+  $('rowTol').style.display = t === 'fill' ? '' : 'none'; $('rowText').style.display = t === 'text' ? '' : 'none';
+  $('toolHint').innerHTML = HINTS[t] + (t === 'clone' ? ' <button id="srcBtn" style="min-height:26px;padding:2px 8px">Pick source</button>' : '');
+  if (t === 'clone') $('srcBtn').onclick = () => { pickingSrc = true; updateCloneUI(); };
+  updateCloneUI();
+}
+$$('#ptools button').forEach((b) => b.onclick = () => setPTool(b.dataset.p));
+[['psize', 'size', 1, 'psizev'], ['phard', 'hard', 0.01, 'phardv'], ['palpha', 'alpha', 0.01, 'palphav'], ['ptol', 'tol', 1, 'ptolv']].forEach(([id, k, m, vid]) => {
+  $(id).oninput = () => { S[k] = +$(id).value * m; $(vid).textContent = $(id).value; };
+});
+$$('[data-zoom]').forEach((b) => b.onclick = () => {
+  S.zoom = +b.dataset.zoom; $$('[data-zoom]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  avBox.style.width = (S.zoom * 100) + '%'; requestAnimationFrame(drawUV);
+});
+$('uvShow').onchange = (e) => { S.uvShow = e.target.checked; drawUV(); };
+
+// ---- adjustments ----
+const ADJ = [['hue', 'Hue', -180, 180, 0], ['sat', 'Sat', -100, 100, 0], ['lum', 'Light', -100, 100, 0], ['con', 'Contrast', -100, 100, 0],
+  ['inb', 'Black pt', 0, 100, 0], ['inw', 'White pt', 0, 100, 100], ['gam', 'Gamma', 30, 300, 100], ['post', 'Posterize', 0, 32, 0]];
+$('adjRows').innerHTML = ADJ.map(([id, label, lo, hi, v]) => `<div class="row"><label>${label}</label><input type="range" id="a_${id}" min="${lo}" max="${hi}" value="${v}"><span class="v" id="a_${id}v">${v}</span></div>`).join('');
+let adjBase = null, adjMask = null;
+function adjParams() { const o = {}; ADJ.forEach(([id]) => { o[id] = +$('a_' + id).value; }); return o; }
+function adjIdentity(p) { return ADJ.every(([id, , , , v]) => p[id] === v); }
+function selMask() {
+  const c = document.createElement('canvas'); c.width = atlas.width; c.height = atlas.height; const x = c.getContext('2d');
+  let fl = facesFullySelected(); if (!fl.length) { fl = []; for (let f = 0; f < nF; f++) if (sel[gOf[IDX[f * 3]]] || sel[gOf[IDX[f * 3 + 1]]] || sel[gOf[IDX[f * 3 + 2]]]) fl.push(f); }
+  x.fillStyle = x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.beginPath();
+  for (const f of fl) { const [a, b, cc] = [IDX[f * 3], IDX[f * 3 + 1], IDX[f * 3 + 2]]; x.moveTo(UV[a * 2] * c.width, UV[a * 2 + 1] * c.height); x.lineTo(UV[b * 2] * c.width, UV[b * 2 + 1] * c.height); x.lineTo(UV[cc * 2] * c.width, UV[cc * 2 + 1] * c.height); x.closePath(); }
+  x.fill(); x.stroke();
+  const d = x.getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(c.width * c.height);
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3]; return m;
+}
+function rgb2hsl(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
+  if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h, s, l]; }
+function hue2rgb(p, q, t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }
+function hsl2rgb(h, s, l) { if (!s) return [l, l, l]; const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)]; }
+function runAdjust() {
+  const p = adjParams();
+  if (adjIdentity(p)) { if (adjBase) { actx.putImageData(adjBase, 0, 0); adjBase = null; syncAtlasView(); } return; }
+  if (!adjBase) { adjBase = actx.getImageData(0, 0, atlas.width, atlas.height); adjMask = $('adjSel').checked ? selMask() : null; }
+  const out = new ImageData(new Uint8ClampedArray(adjBase.data), adjBase.width, adjBase.height), d = out.data, b = adjBase.data;
+  const inb = p.inb / 100, inw = Math.max(inb + 0.01, p.inw / 100), ig = 1 / (p.gam / 100), con = 1 + p.con / 100, n = p.post;
+  for (let i = 0; i < d.length; i += 4) {
+    if (adjMask && !adjMask[i >> 2]) continue;
+    let r = b[i] / 255, g = b[i + 1] / 255, bl = b[i + 2] / 255;
+    r = Math.pow(clamp((r - inb) / (inw - inb), 0, 1), ig); g = Math.pow(clamp((g - inb) / (inw - inb), 0, 1), ig); bl = Math.pow(clamp((bl - inb) / (inw - inb), 0, 1), ig);
+    r = clamp((r - 0.5) * con + 0.5, 0, 1); g = clamp((g - 0.5) * con + 0.5, 0, 1); bl = clamp((bl - 0.5) * con + 0.5, 0, 1);
+    if (p.hue || p.sat || p.lum) {
+      let [h, s, l] = rgb2hsl(r, g, bl); h = (h + p.hue / 360 + 1) % 1; s = clamp(s * (1 + p.sat / 100), 0, 1); l = clamp(l + p.lum / 200, 0, 1); [r, g, bl] = hsl2rgb(h, s, l);
+    }
+    if (n >= 2) { r = Math.round(r * (n - 1)) / (n - 1); g = Math.round(g * (n - 1)) / (n - 1); bl = Math.round(bl * (n - 1)) / (n - 1); }
+    d[i] = r * 255; d[i + 1] = g * 255; d[i + 2] = bl * 255;
+  }
+  adjOut = out; actx.putImageData(out, 0, 0); syncAtlasView();
+}
+let adjOut = null;
+ADJ.forEach(([id]) => $('a_' + id).oninput = () => { $('a_' + id + 'v').textContent = $('a_' + id).value; runAdjust(); });
+$('adjSel').onchange = () => { if (adjBase) { actx.putImageData(adjBase, 0, 0); adjBase = null; runAdjust(); } };
+function resetAdjustUI() { ADJ.forEach(([id, , , , v]) => { $('a_' + id).value = v; $('a_' + id + 'v').textContent = v; }); }
+function cancelAdjust() { if (adjBase) { actx.putImageData(adjBase, 0, 0); adjBase = null; syncAtlasView(); } resetAdjustUI(); }
+$('adjReset').onclick = cancelAdjust;
+$('adjApply').onclick = () => {
+  if (!adjBase) return;
+  const res = adjOut, base = adjBase; adjBase = null;
+  actx.putImageData(base, 0, 0); markAtlasDirty(); snapshot();   // undo state = untouched atlas
+  actx.putImageData(res, 0, 0); markAtlasDirty(); resetAdjustUI(); syncAtlasView(); scheduleMeasure();
+};
+$('rcPick').onclick = () => { pickingFrom = true; $('rcPick').classList.add('on'); };
+$('rcApply').onclick = () => {
+  snapshot(); markAtlasDirty();
+  const [fr, fg, fb] = hex2rgb($('rcFrom').value), [tr, tg, tb] = hex2rgb($('rcTo').value), tol = +$('rcTol').value;
+  const im = actx.getImageData(0, 0, atlas.width, atlas.height), d = im.data, mask = $('adjSel').checked ? selMask() : null;
+  for (let i = 0; i < d.length; i += 4) {
+    if (mask && !mask[i >> 2]) continue;
+    const dist = Math.hypot(d[i] - fr, d[i + 1] - fg, d[i + 2] - fb); if (dist > tol) continue;
+    const k = 1 - (dist / tol) ** 2; d[i] = clamp(d[i] + (tr - fr) * k, 0, 255); d[i + 1] = clamp(d[i + 1] + (tg - fg) * k, 0, 255); d[i + 2] = clamp(d[i + 2] + (tb - fb) * k, 0, 255);
+  }
+  actx.putImageData(im, 0, 0); syncAtlasView(); scheduleMeasure();
+};
+function resizeAtlas(w, h = w) {
+  const tmp = document.createElement('canvas'); tmp.width = atlas.width; tmp.height = atlas.height; tmp.getContext('2d').drawImage(atlas, 0, 0);
+  atlas.width = w; atlas.height = h; actx.imageSmoothingQuality = 'high'; actx.drawImage(tmp, 0, 0, w, h);
+  markAtlasDirty(); makeTexture(); setAtlasSizeUI(); syncAtlasView(); drawUV(); scheduleMeasure(); cloneSrc = null; updateCloneUI();
+}
+$('atlasSize').onchange = (e) => {
+  const s = +e.target.value; if (s === atlas.width && s === atlas.height) return;
+  snapshot(); resizeAtlas(s);
+};
+
+// =====================================================================================================================
+// UV tools (act on the selected faces; picking in the atlas view selects faces in 3D too)
+// =====================================================================================================================
+const U = { carry: false, snapPx: true, island: true, add: false, aspect: true };
+let uvTool = 'select', uvg = null;
+function targetFaces() {
+  if (uvForce) return uvForce;
+  let fl = facesFullySelected();
+  if (!fl.length && selCountN) for (let f = 0; f < nF; f++) if (sel[gOf[IDX[f * 3]]] || sel[gOf[IDX[f * 3 + 1]]] || sel[gOf[IDX[f * 3 + 2]]]) fl.push(f);
+  return fl;
+}
+function uvBounds(faces) {
+  const W = atlas.width, H = atlas.height; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const f of faces) for (let k = 0; k < 3; k++) { const i = IDX[f * 3 + k], x = UV[i * 2] * W, y = UV[i * 2 + 1] * H; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return { x0, y0, x1, y1 };
+}
+function islandFind() {
+  const par = new Int32Array(nV); for (let i = 0; i < nV; i++) par[i] = i;
+  const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) par[b] = a; };
+  for (let f = 0; f < nF; f++) { uni(IDX[f * 3], IDX[f * 3 + 1]); uni(IDX[f * 3], IDX[f * 3 + 2]); }
+  return find;
+}
+function setFaceSelection(faces, add) {
+  const set = new Set(add ? targetFaces() : []); faces.forEach((f) => set.add(f));
+  sel.fill(0); for (const f of set) for (let k = 0; k < 3; k++) sel[gOf[IDX[f * 3 + k]]] = 1;
+  selChanged(); uvForce = [...set]; drawUV();
+}
+function faceAt(x, y) {
+  const W = atlas.width, H = atlas.height; let hit = -1;
+  for (let f = 0; f < nF; f++) {
+    const a = IDX[f * 3], b = IDX[f * 3 + 1], c = IDX[f * 3 + 2];
+    const ax = UV[a * 2] * W, ay = UV[a * 2 + 1] * H, bx = UV[b * 2] * W, by = UV[b * 2 + 1] * H, cx = UV[c * 2] * W, cy = UV[c * 2 + 1] * H;
+    const d1 = (x - bx) * (ay - by) - (ax - bx) * (y - by), d2 = (x - cx) * (by - cy) - (bx - cx) * (y - cy), d3 = (x - ax) * (cy - ay) - (cx - ax) * (y - ay);
+    if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) hit = f;
+  }
+  return hit;
+}
+function facesOfIslands(roots, find) { const l = []; for (let f = 0; f < nF; f++) if (roots.has(find(IDX[f * 3]))) l.push(f); return l; }
+/** Re-draw the atlas so each face's pixels follow its UVs from `old` (old UV array) to the current UV array. */
+function carryTexture(old, faces, clear = false) {
+  const W = atlas.width, H = atlas.height, src = document.createElement('canvas'); src.width = W; src.height = H;
+  src.getContext('2d').drawImage(atlas, 0, 0);
+  if (clear) {
+    if (alphaMat) actx.clearRect(0, 0, W, H);
+    else { const m = document.createElement('canvas'); m.width = m.height = 1; const mc = m.getContext('2d'); mc.drawImage(src, 0, 0, 1, 1); const d = mc.getImageData(0, 0, 1, 1).data; actx.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`; actx.fillRect(0, 0, W, H); }
+  }
+  actx.save(); actx.imageSmoothingEnabled = true; actx.imageSmoothingQuality = 'high';
+  for (const f of faces) {
+    const o = [], n = [];
+    for (let k = 0; k < 3; k++) { const i = IDX[f * 3 + k]; o.push([old[i * 2] * W, old[i * 2 + 1] * H]); n.push([UV[i * 2] * W, UV[i * 2 + 1] * H]); }
+    const [[ox0, oy0], [ox1, oy1], [ox2, oy2]] = o, [[nx0, ny0], [nx1, ny1], [nx2, ny2]] = n;
+    const D = ox0 * (oy1 - oy2) + ox1 * (oy2 - oy0) + ox2 * (oy0 - oy1); if (Math.abs(D) < 1e-6) continue;
+    const a = (nx0 * (oy1 - oy2) + nx1 * (oy2 - oy0) + nx2 * (oy0 - oy1)) / D, c = (nx0 * (ox2 - ox1) + nx1 * (ox0 - ox2) + nx2 * (ox1 - ox0)) / D, e = nx0 - a * ox0 - c * oy0;
+    const b = (ny0 * (oy1 - oy2) + ny1 * (oy2 - oy0) + ny2 * (oy0 - oy1)) / D, d = (ny0 * (ox2 - ox1) + ny1 * (ox0 - ox2) + ny2 * (ox1 - ox0)) / D, fo = ny0 - b * ox0 - d * oy0;
+    const cx = (nx0 + nx1 + nx2) / 3, cy = (ny0 + ny1 + ny2) / 3;
+    actx.save(); actx.beginPath();
+    n.forEach(([x, y], k) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, X = x + dx / l * 0.75, Y = y + dy / l * 0.75; k ? actx.lineTo(X, Y) : actx.moveTo(X, Y); });
+    actx.closePath(); actx.clip();
+    const sx = Math.floor(Math.min(ox0, ox1, ox2)) - 2, sy = Math.floor(Math.min(oy0, oy1, oy2)) - 2, sw = Math.ceil(Math.max(ox0, ox1, ox2)) + 2 - sx, sh = Math.ceil(Math.max(oy0, oy1, oy2)) + 2 - sy;
+    actx.setTransform(a, b, c, d, e, fo); actx.drawImage(src, sx, sy, sw, sh, sx, sy, sw, sh);
+    actx.restore();
+  }
+  actx.restore(); markAtlasDirty(); syncAtlasView();
+}
+function facesTouching(vs) { const set = new Set(vs), l = []; for (let f = 0; f < nF; f++) if (set.has(IDX[f * 3]) || set.has(IDX[f * 3 + 1]) || set.has(IDX[f * 3 + 2])) l.push(f); return l; }
+function targetVerts(faces) { const vs = new Set(); for (const f of faces) for (let k = 0; k < 3; k++) vs.add(IDX[f * 3 + k]); return vs; }
+const NEEDFACES = 'Select some faces first (Select tool in the UV view, or vertices in 3D)';
+/** fn(px, py, vertexIndex) -> [px', py'] in atlas pixels. */
+function uvEdit(fn, faces = targetFaces()) {
+  if (!faces.length) return flash(NEEDFACES);
+  snapshot();
+  const old = UV.slice(), vs = targetVerts(faces), W = atlas.width, H = atlas.height;
+  for (const v of vs) { const [x, y] = fn(UV[v * 2] * W, UV[v * 2 + 1] * H, v); UV[v * 2] = x / W; UV[v * 2 + 1] = y / H; }
+  geo.attributes.uv.needsUpdate = true;
+  if (U.carry) carryTexture(old, facesTouching(vs));
+  drawUV(); scheduleMeasure(); scheduleSave();
+}
+const centreOf = () => { const b = uvBounds(targetFaces()); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
+const rot = (a, cx, cy) => { const c = Math.cos(a), s = Math.sin(a); return (x, y) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]; };
+const scl = (k, cx, cy) => (x, y) => [cx + (x - cx) * k, cy + (y - cy) * k];
+$('uvRotL').onclick = () => { const [cx, cy] = centreOf(); uvEdit(rot(-Math.PI / 2, cx, cy)); };
+$('uvRotR').onclick = () => { const [cx, cy] = centreOf(); uvEdit(rot(Math.PI / 2, cx, cy)); };
+$('uvFlipU').onclick = () => { const [cx] = centreOf(); uvEdit((x, y) => [2 * cx - x, y]); };
+$('uvFlipV').onclick = () => { const [, cy] = centreOf(); uvEdit((x, y) => [x, 2 * cy - y]); };
+[['uvS2', 2], ['uvSH', 0.5], ['uvSU', 1.1], ['uvSD', 1 / 1.1]].forEach(([id, k]) => $(id).onclick = () => { const [cx, cy] = centreOf(); uvEdit(scl(k, cx, cy)); });
+$('uvSnapPx').onclick = () => uvEdit((x, y) => [Math.round(x), Math.round(y)]);
+$$('[data-n]').forEach((b) => b.onclick = () => { const [dx, dy] = b.dataset.n.split(',').map(Number), st = Math.max(1, +$('uvStep').value || 1); uvEdit((x, y) => [x + dx * st, y + dy * st]); });
+$('uvGrow').onclick = () => {
+  const tf = targetFaces(); if (!tf.length) return flash(NEEDFACES);
+  const find = islandFind(); setFaceSelection(facesOfIslands(new Set(tf.map((f) => find(IDX[f * 3]))), find), false);
+};
+// ---- projection
+function projCoords(kind, v) {
+  const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+  switch (kind) {
+    case 'z+': return [x, -y]; case 'z-': return [-x, -y]; case 'x+': return [-z, -y]; case 'x-': return [z, -y]; case 'y+': return [x, z];
+    default: { _v.set(x, y, z).project(camera); return [_v.x, -_v.y]; }
+  }
+}
+$$('#uvProj button').forEach((b) => b.onclick = () => {
+  const faces = targetFaces(); if (!faces.length) return flash(NEEDFACES);
+  const vs = [...targetVerts(faces)], W = atlas.width, H = atlas.height, r = uvBounds(faces);
+  let rx = r.x0, ry = r.y0, rw = r.x1 - r.x0, rh = r.y1 - r.y0;
+  if (rw < 2 || rh < 2) { rx = 0; ry = 0; rw = W; rh = H; }
+  const c = vs.map((v) => projCoords(b.dataset.pr, v)); let s0 = 1e9, t0 = 1e9, s1 = -1e9, t1 = -1e9;
+  for (const [s, t] of c) { s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+  const sw = Math.max(1e-6, s1 - s0), sh = Math.max(1e-6, t1 - t0);
+  let kx = rw / sw, ky = rh / sh; if (U.aspect) kx = ky = Math.min(kx, ky);
+  const ox = rx + (rw - sw * kx) / 2, oy = ry + (rh - sh * ky) / 2, map = new Map(vs.map((v, i) => [v, c[i]]));
+  uvEdit((x, y, v) => { const [s, t] = map.get(v); return [ox + (s - s0) * kx, oy + (t - t0) * ky]; }, faces);
+});
+// ---- pack islands
+$('uvPack').onclick = () => {
+  if (!nF) return;
+  const W = atlas.width, H = atlas.height, pad = Math.max(0, +$('packPad').value || 0), find = islandFind(), isl = new Map();
+  for (let f = 0; f < nF; f++) { const r = find(IDX[f * 3]); const it = isl.get(r) || isl.set(r, { faces: [], vs: new Set() }).get(r); it.faces.push(f); for (let k = 0; k < 3; k++) it.vs.add(IDX[f * 3 + k]); }
+  const items = [...isl.values()].map((it) => { const b = uvBounds(it.faces); return { ...it, x0: b.x0, y0: b.y0, w: Math.max(1, b.x1 - b.x0), h: Math.max(1, b.y1 - b.y0) }; }).sort((a, b) => b.h - a.h);
+  const shelf = (k) => {
+    let x = pad, y = pad, rowH = 0;
+    for (const it of items) {
+      const w = it.w * k, h = it.h * k; if (w + 2 * pad > W) return false;
+      if (x + w + pad > W) { x = pad; y += rowH + pad; rowH = 0; }
+      if (y + h + pad > H) return false;
+      it.nx = x; it.ny = y; x += w + pad; rowH = Math.max(rowH, h);
+    } return true;
+  };
+  let k = 1, ok = shelf(k); for (let i = 0; i < 120 && !ok; i++) { k *= 0.97; ok = shelf(k); }
+  if (!ok) return flash('Could not pack — try a larger atlas');
+  snapshot();
+  const old = UV.slice();
+  for (const it of items) for (const v of it.vs) { UV[v * 2] = ((old[v * 2] * W - it.x0) * k + it.nx) / W; UV[v * 2 + 1] = ((old[v * 2 + 1] * H - it.y0) * k + it.ny) / H; }
+  geo.attributes.uv.needsUpdate = true;
+  carryTexture(old, Array.from({ length: nF }, (_, f) => f), true);
+  drawUV(); scheduleMeasure(); scheduleSave();
+  flash(`Packed ${items.length} islands${k < 1 ? ` (scaled to ${Math.round(k * 100)}%)` : ''}`);
+};
+// ---- UV view interaction
+const UVHINT = { select: 'Tap a face to pick its island (untick “Whole island” for a single face). Drag a box to pick faces. The faces are selected in 3D too.',
+  move: 'Drag to slide the selected faces’ UVs. The texture slides across the model (unless “Move the pixels too” is on).',
+  rotate: 'Drag around the dashed box centre. Hold Shift for 15° steps.', scale: 'Drag away from / towards the dashed box centre.', hand: 'Drag to scroll the atlas when zoomed in.' };
+function setUVTool(t) {
+  uvTool = t; $$('#utools button, [data-u="hand"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.u === t)));
+  $('uvHint').textContent = UVHINT[t]; av.style.cursor = t === 'select' ? 'crosshair' : t === 'hand' ? 'grab' : 'move';
+}
+$$('[data-u]').forEach((b) => b.onclick = () => setUVTool(b.dataset.u));
+[['uvIsland', 'island'], ['uvAdd', 'add'], ['uvSnap', 'snapPx'], ['uvCarry', 'carry'], ['uvAspect', 'aspect']].forEach(([id, k]) => $(id).onchange = (e) => { U[k] = e.target.checked; });
+const cssXY = (e) => { const r = av.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function uvDown(e) {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const { x, y } = atlasXY(e);
+  if (uvTool === 'hand') { avDrag = { x: e.clientX, y: e.clientY, sl: $('atlasWrap').scrollLeft, st: $('atlasWrap').scrollTop }; av.setPointerCapture(e.pointerId); return; }
+  av.setPointerCapture(e.pointerId);
+  if (uvTool === 'select') { uvg = { t: 'select', x, y, c: cssXY(e), box: false, add: U.add || e.shiftKey }; return; }
+  const faces = targetFaces(); if (!faces.length) { flash(NEEDFACES); return; }
+  snapshot();
+  const b = uvBounds(faces);
+  uvg = { t: uvTool, x, y, vs: [...targetVerts(faces)], start: UV.slice(), cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, moved: false };
+}
+function uvMove(e) {
+  if (avDrag) { const w = $('atlasWrap'); w.scrollLeft = avDrag.sl - (e.clientX - avDrag.x); w.scrollTop = avDrag.st - (e.clientY - avDrag.y); return; }
+  if (!uvg) return;
+  const { x, y } = atlasXY(e);
+  if (uvg.t === 'select') {
+    const c = cssXY(e); if (!uvg.box && Math.hypot(c.x - uvg.c.x, c.y - uvg.c.y) < 5) return; uvg.box = true;
+    Object.assign($('uvBox').style, { display: 'block', left: Math.min(c.x, uvg.c.x) + 'px', top: Math.min(c.y, uvg.c.y) + 'px', width: Math.abs(c.x - uvg.c.x) + 'px', height: Math.abs(c.y - uvg.c.y) + 'px' });
+    return;
+  }
+  uvg.moved = true; const W = atlas.width, H = atlas.height, { cx, cy } = uvg; let fn;
+  if (uvg.t === 'move') { let dx = x - uvg.x, dy = y - uvg.y; if (U.snapPx) { dx = Math.round(dx); dy = Math.round(dy); } fn = (px, py) => [px + dx, py + dy]; }
+  else if (uvg.t === 'rotate') { let a = Math.atan2(y - cy, x - cx) - Math.atan2(uvg.y - cy, uvg.x - cx); if (e.shiftKey) a = Math.round(a / (Math.PI / 12)) * Math.PI / 12; fn = rot(a, cx, cy); }
+  else fn = scl(Math.max(0.05, Math.hypot(x - cx, y - cy) / Math.max(1, Math.hypot(uvg.x - cx, uvg.y - cy))), cx, cy);
+  for (const v of uvg.vs) { const [nx, ny] = fn(uvg.start[v * 2] * W, uvg.start[v * 2 + 1] * H); UV[v * 2] = nx / W; UV[v * 2 + 1] = ny / H; }
+  geo.attributes.uv.needsUpdate = true; drawUV();
+}
+function uvUp(e) {
+  avDrag = null; if (!uvg) return;
+  const g = uvg; uvg = null; $('uvBox').style.display = 'none';
+  if (e.type === 'pointercancel') { if (g.t !== 'select') { UV.set(g.start); geo.attributes.uv.needsUpdate = true; popUndo(); drawUV(); } return; }
+  if (g.t === 'select') {
+    const { x, y } = atlasXY(e), W = atlas.width, H = atlas.height;
+    if (g.box) {
+      const lx = Math.min(x, g.x), hx = Math.max(x, g.x), ly = Math.min(y, g.y), hy = Math.max(y, g.y), fl = [];
+      for (let f = 0; f < nF; f++) { let cx = 0, cy = 0; for (let k = 0; k < 3; k++) { cx += UV[IDX[f * 3 + k] * 2] * W / 3; cy += UV[IDX[f * 3 + k] * 2 + 1] * H / 3; } if (cx >= lx && cx <= hx && cy >= ly && cy <= hy) fl.push(f); }
+      return fl.length || g.add ? setFaceSelection(fl, g.add) : (sel.fill(0), selChanged());
+    }
+    const f = faceAt(g.x, g.y);
+    if (f < 0) { if (!g.add) { sel.fill(0); selChanged(); } return; }
+    if (U.island) { const find = islandFind(); setFaceSelection(facesOfIslands(new Set([find(IDX[f * 3])]), find), g.add); } else setFaceSelection([f], g.add);
+    return;
+  }
+  if (!g.moved) { popUndo(); return; }
+  if (U.carry) carryTexture(g.start, facesTouching(g.vs));
+  drawUV(); scheduleMeasure(); scheduleSave();
+}
+
+// =====================================================================================================================
+// AO: bake + hand paint (COLOR_0 is the vertex AO)
+// =====================================================================================================================
+const A = { mode: 'dark', radius: 0.025, amount: 0.4, view: true };
+[['aoStr', 'aoStrv', ''], ['aoRad', 'aoRadv', '%'], ['aoSmp', 'aoSmpv', ''], ['aoLit', 'aoLitv', ''], ['aoLevel', 'aoLevelv', ''], ['aoBS', 'aoBSv', '']].forEach(([id, v, u]) => $(id).oninput = () => { $(v).textContent = $(id).value + u; if (id === 'aoBS') A.amount = $(id).value / 100; });
+$('aoBR').oninput = () => { $('aoBRv').textContent = $('aoBR').value + ' mm'; A.radius = $('aoBR').value / 1000; };
+$('aoShow').onchange = (e) => { A.view = e.target.checked; if (S.tool === 'ao') { endAOView(); beginAOView(); } };
+$$('#aoModes button').forEach((b) => b.onclick = () => { A.mode = b.dataset.ao; $$('#aoModes button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+let shadeBeforeAO = null;
+function beginAOView() { if (A.view && shadeBeforeAO === null && S.shade !== 'ao') { shadeBeforeAO = S.shade; S.shade = 'ao'; applyShade(); } }
+function endAOView() { if (shadeBeforeAO !== null) { S.shade = shadeBeforeAO; shadeBeforeAO = null; applyShade(); } }
+function colChanged() { geo.attributes.color.needsUpdate = true; }
+$('aoBake').onclick = async () => {
+  if (!nV) return;
+  const only = $('aoSelOnly').checked; if (only && !need()) return;
+  snapshot(); await bakeAO({ samples: +$('aoSmp').value, strength: $('aoStr').value / 100, reach: $('aoRad').value / 100, lit: $('aoLit').value / 100, onlySel: only });
+};
+async function bakeAO({ samples = 48, strength = 0.65, reach = 0.33, lit = 0.2, onlySel = false } = {}) {
+  const b = bounds(), diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+  ray.near = 0; ray.far = Math.max(0.005, diag * reach);
+  const light = new THREE.Vector3(0.4, 1, 0.3).normalize(), cache = new Map(), pv = new THREE.Vector3(), nv = new THREE.Vector3(), d = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(), tt = new THREE.Vector3();
+  let seed = 1234; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const sideWas = mesh.material.side; mesh.material.side = THREE.DoubleSide; mesh.geometry.boundingSphere = null;
+  const ms = mesh.material; mesh.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  try {
+    for (let i = 0; i < nV; i++) {
+      if (onlySel && !sel[gOf[i]]) continue;
+      pv.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); nv.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).normalize();
+      const key = [pv.x, pv.y, pv.z, nv.x, nv.y, nv.z].map((c) => c.toFixed(4)).join(',');
+      let c = cache.get(key);
+      if (c === undefined) {
+        tt.set(0, Math.abs(nv.y) < 0.9 ? 1 : 0, Math.abs(nv.y) < 0.9 ? 0 : 1).normalize(); if (Math.abs(nv.y) >= 0.9) tt.set(1, 0, 0);
+        b1.crossVectors(nv, tt).normalize(); b2.crossVectors(nv, b1);
+        let hits = 0;
+        for (let k = 0; k < samples; k++) {
+          const r1 = rnd(), r2 = rnd(), r = Math.sqrt(r1), phi = 2 * Math.PI * r2;
+          d.copy(b1).multiplyScalar(r * Math.cos(phi)).addScaledVector(b2, r * Math.sin(phi)).addScaledVector(nv, Math.sqrt(1 - r1));
+          ray.set(pv.clone().addScaledVector(nv, 0.002), d);
+          if (ray.intersectObject(mesh, false).length) hits++;
+        }
+        const ao = 1 - hits / samples, kk = 0.55 + 0.45 * Math.max(0, nv.dot(light));
+        c = Math.min(1, ((1 - strength) + strength * ao) * (1 - lit + lit * kk));
+        cache.set(key, c);
+      }
+      COL[i * 3] = COL[i * 3 + 1] = COL[i * 3 + 2] = c;
+      if (i % 60 === 59) { $('msg').textContent = `Baking AO ${Math.round(i / nV * 100)}%`; colChanged(); await new Promise((r) => setTimeout(r)); }
+    }
+  } finally { mesh.material = ms; mesh.material.side = sideWas; ray.far = Infinity; $('msg').textContent = ''; }
+  colChanged(); scheduleMeasure(); scheduleSave();
+}
+$('aoFill').onclick = () => { if (!need()) return; snapshot(); const v = $('aoLevel').value / 100; for (let i = 0; i < nV; i++) if (sel[gOf[i]]) COL[i * 3] = COL[i * 3 + 1] = COL[i * 3 + 2] = v; colChanged(); scheduleSave(); };
+$('aoClear').onclick = () => { snapshot(); COL.fill(1); colChanged(); scheduleSave(); };
+let aoStroke = null;
+function aoAt3D(px, py, r, first) {
+  ray.setFromCamera({ x: px / r.width * 2 - 1, y: -(py / r.height) * 2 + 1 }, camera); ray.far = Infinity;
+  const m = mesh.material.side; mesh.material.side = THREE.FrontSide; const hit = ray.intersectObject(mesh, false)[0]; mesh.material.side = m;
+  if (first) { snapshot(); aoStroke = { last: null }; }
+  if (!hit || !aoStroke) return;
+  const R = A.radius, R2 = R * R, hp = hit.point, st = aoStroke;
+  if (st.last && st.last.distanceTo(hp) < R * 0.25) return;      // dab spacing
+  st.last = hp.clone();
+  const near = []; for (let i = 0; i < nV; i++) { const dx = P[i * 3] - hp.x, dy = P[i * 3 + 1] - hp.y, dz = P[i * 3 + 2] - hp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < R2) { const t = 1 - d2 / R2; near.push([i, t * t]); } }
+  let avg = 0, wsum = 0; if (A.mode === 'smooth') { for (const [i, w] of near) { avg += COL[i * 3] * w; wsum += w; } avg = wsum ? avg / wsum : 1; }
+  for (const [i, w] of near) {
+    let c = COL[i * 3];
+    if (A.mode === 'dark') c -= A.amount * w * 0.25; else if (A.mode === 'light') c += A.amount * w * 0.25;
+    else if (A.mode === 'smooth') c += (avg - c) * Math.min(1, A.amount * w * 1.2); else c += (1 - c) * Math.min(1, A.amount * w * 1.2);
+    c = clamp(c, 0.05, 1); COL[i * 3] = COL[i * 3 + 1] = COL[i * 3 + 2] = c;
+  }
+  colChanged();
+}
+function endAO() { if (!aoStroke) return; aoStroke = null; scheduleSave(); }
+
+// ---- lighting presets
+const LIGHTS = { gallery: [1.6, 0xffffff, 1.4, 0xffffff, [2, 4, 3]], flat: [3.2, 0xffffff, 0, 0xffffff, [2, 4, 3]], warm: [1.3, 0xffe2c0, 1.8, 0xffcf99, [3, 3, 2]], harsh: [0.5, 0xffffff, 3.2, 0xffffff, [4, 1.5, 1]] };
+$$('#lightSel button').forEach((b) => b.onclick = () => {
+  const [hi, hc, si, sc, sp] = LIGHTS[b.dataset.l]; hemi.intensity = hi; hemi.color.setHex(hc); sun.intensity = si; sun.color.setHex(sc); sun.position.set(...sp);
+  $$('#lightSel button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+});
+
+// =====================================================================================================================
+// Build: new props from primitives, extra parts, direction-based face picking, fill-by-image/text
+// =====================================================================================================================
+const B = { img: null };
+const BTYPES = { box: { l: ['Width', 'Height', 'Depth'], d: [10, 10, 10], bulge: 0, seg: 2 }, round: { l: ['Width', 'Height', 'Depth'], d: [10, 10, 10], bulge: 6, seg: 4 },
+  cyl: { l: ['Ø bottom', 'Ø top', 'Height'], d: [8, 8, 12], bulge: 0, seg: 16 }, card: { l: ['Width', 'Height', '—'], d: [10, 15, 1], bulge: 0, seg: 1 } };
+function bTypeUI() {
+  const t = BTYPES[$('bType').value];
+  ['bL1', 'bL2', 'bL3'].forEach((id, i) => $(id).textContent = t.l[i]);
+  ['bA', 'bB', 'bC'].forEach((id, i) => $(id).value = t.d[i]);
+  $('bC').disabled = $('bType').value === 'card';
+  $('bSeg').value = t.seg; $('bBulge').value = t.bulge; $('bBulge').disabled = !(['round'].includes($('bType').value));
+  $('bSegL').textContent = $('bType').value === 'cyl' ? 'sides' : 'cuts per side';
+  $('bAdd').disabled = $('bType').value === 'card';
+}
+$('bType').onchange = bTypeUI; bTypeUI();
+
+/** Free-space finder: occupancy of existing UV triangles. Returns {find(w,h,pad)->{x,y}|null, reserve(x,y,w,h)}. */
+function occupancy() {
+  const W = atlas.width, H = atlas.height, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath();
+  for (let f = 0; f < nF; f++) { const a = IDX[f * 3], b = IDX[f * 3 + 1], cc = IDX[f * 3 + 2]; x.moveTo(UV[a * 2] * W, UV[a * 2 + 1] * H); x.lineTo(UV[b * 2] * W, UV[b * 2 + 1] * H); x.lineTo(UV[cc * 2] * W, UV[cc * 2 + 1] * H); x.closePath(); }
+  x.fill(); x.stroke();
+  const d = x.getImageData(0, 0, W, H).data, occ = new Uint8Array(W * H); for (let i = 0; i < occ.length; i++) occ[i] = d[i * 4 + 3] ? 1 : 0;
+  return {
+    W, H,
+    find(w, h, pad = 2) {
+      const sat = new Int32Array((W + 1) * (H + 1));
+      for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) sat[(y + 1) * (W + 1) + xx + 1] = occ[y * W + xx] + sat[y * (W + 1) + xx + 1] + sat[(y + 1) * (W + 1) + xx] - sat[y * (W + 1) + xx];
+      const bw = w + 2 * pad, bh = h + 2 * pad;
+      for (let y = 0; y + bh <= H; y++) for (let xx = 0; xx + bw <= W; xx++) {
+        const s = sat[(y + bh) * (W + 1) + xx + bw] - sat[y * (W + 1) + xx + bw] - sat[(y + bh) * (W + 1) + xx] + sat[y * (W + 1) + xx];
+        if (!s) return { x: xx + pad, y: y + pad };
+      } return null;
+    },
+    reserve(x0, y0, w, h, pad = 2) { for (let y = Math.max(0, y0 - pad); y < Math.min(H, y0 + h + pad); y++) for (let xx = Math.max(0, x0 - pad); xx < Math.min(W, x0 + w + pad); xx++) occ[y * W + xx] = 1; },
+  };
+}
+/** Allocate rects for items [{key,w,h}] (px) in free atlas space; grows the atlas (to 1024) or shrinks the items if needed. */
+function allocRects(items) {
+  let k = 1;
+  for (let attempt = 0; attempt < 14; attempt++) {
+    const occ = occupancy(), out = {}; let ok = true;
+    for (const it of [...items].sort((a, b) => b.h - a.h)) {
+      const w = Math.max(4, Math.floor(it.w * k)), h = Math.max(4, Math.floor(it.h * k)), pos = occ.find(w, h);
+      if (!pos) { ok = false; break; } occ.reserve(pos.x, pos.y, w, h); out[it.key] = { x: pos.x, y: pos.y, w, h };
+    }
+    if (ok) return out;
+    if (Math.max(atlas.width, atlas.height) < 1024 && attempt < 2) resizeAtlas(atlas.width * 2, atlas.height * 2); else k *= 0.8;
+  }
+  return null;
+}
+/** Shelf layout of items in an empty atlas at the largest uniform scale that fits. */
+function shelfLayout(items, AW, AH, pad = 3) {
+  const arr = items.map((i) => ({ ...i })).sort((a, b) => b.h - a.h), area = arr.reduce((a, i) => a + i.w * i.h, 0);
+  let k = Math.sqrt(0.8 * AW * AH / area);
+  for (let t = 0; t < 120; t++) {
+    let x = pad, y = pad, rowH = 0, ok = true; const out = {};
+    for (const it of arr) {
+      const w = Math.floor(it.w * k), h = Math.floor(it.h * k); if (w < 4 || h < 4 || w + 2 * pad > AW) { ok = false; break; }
+      if (x + w + pad > AW) { x = pad; y += rowH + pad; rowH = 0; } if (y + h + pad > AH) { ok = false; break; }
+      out[it.key] = { x, y, w, h }; x += w + pad; rowH = Math.max(rowH, h);
+    }
+    if (ok) return out; k *= 0.96;
+  } return null;
+}
+
+const FACES = ['px', 'nx', 'py', 'ny', 'pz', 'nz'], FNAMES = { px: 'RIGHT', nx: 'LEFT', py: 'TOP', ny: 'BOTTOM', pz: 'FRONT', nz: 'BACK' };
+function boxItems(W, H, D) { return [{ key: 'pz', w: W, h: H }, { key: 'nz', w: W, h: H }, { key: 'px', w: D, h: H }, { key: 'nx', w: D, h: H }, { key: 'py', w: W, h: D }, { key: 'ny', w: W, h: D }]; }
+const geoArrays = (g) => ({ pos: Float32Array.from(g.attributes.position.array), nor: Float32Array.from(g.attributes.normal.array), uv: Float32Array.from(g.attributes.uv.array), idx: Uint32Array.from(g.index.array) });
+const rectUV = (r, fu, fv) => [(r.x + 0.5 + fu * (r.w - 1)) / atlas.width, (r.y + 0.5 + fv * (r.h - 1)) / atlas.height];
+function makeBox(W, H, D, seg, bulge, rects) {      // same UV conventions as tools/lib.mjs pillowBox
+  const g = new THREE.BoxGeometry(W, H, D, seg, seg, seg), pos = g.attributes.position, uv = g.attributes.uv, order = ['px', 'nx', 'py', 'ny', 'pz', 'nz'], hw = W / 2, hh = H / 2, hd = D / 2;
+  for (let gi = 0; gi < 6; gi++) {
+    const grp = g.groups[gi], key = order[gi], seen = new Set(); for (let k = grp.start; k < grp.start + grp.count; k++) seen.add(g.index.getX(k));
+    for (const i of seen) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); let fu, fv;
+      switch (key) {
+        case 'pz': fu = (x + hw) / W; fv = 1 - (y + hh) / H; break; case 'nz': fu = 1 - (x + hw) / W; fv = 1 - (y + hh) / H; break;
+        case 'px': fu = 1 - (z + hd) / D; fv = 1 - (y + hh) / H; break; case 'nx': fu = (z + hd) / D; fv = 1 - (y + hh) / H; break;
+        case 'py': fu = (x + hw) / W; fv = (z + hd) / D; break; default: fu = (x + hw) / W; fv = 1 - (z + hd) / D;
+      }
+      uv.setXY(i, ...rectUV(rects[key], fu, fv));
+      if (bulge) {
+        const ax = Math.abs(x / hw), ay = Math.abs(y / hh), az = Math.abs(z / hd), sign = key[0] === 'p' ? 1 : -1;
+        if (key[1] === 'z') pos.setZ(i, z + sign * bulge * (1 - ax * ax) * (1 - ay * ay));
+        else if (key[1] === 'x') pos.setX(i, x + sign * bulge * (1 - az * az) * (1 - ay * ay));
+        else pos.setY(i, y + sign * bulge * (1 - ax * ax) * (1 - az * az));
+      }
+    }
+  }
+  g.translate(0, hh, 0); return geoArrays(g);
+}
+function makeCyl(R, Rt, H, segs, rects) {
+  const pts = [new THREE.Vector2(R, 0), new THREE.Vector2(Rt, H)], parts = [];
+  const side = new THREE.LatheGeometry(pts, segs, Math.PI, Math.PI * 2);
+  for (let i = 0; i < side.attributes.uv.count; i++) side.attributes.uv.setXY(i, ...rectUV(rects.side, side.attributes.uv.getX(i), 1 - side.attributes.position.getY(i) / H));
+  parts.push(side);
+  const disc = (r, y, up, rect) => {
+    const c = new THREE.CircleGeometry(r, segs); c.rotateX(up ? -Math.PI / 2 : Math.PI / 2); c.translate(0, y, 0);
+    for (let i = 0; i < c.attributes.uv.count; i++) c.attributes.uv.setXY(i, ...rectUV(rect, (c.attributes.position.getX(i) / r + 1) / 2, (c.attributes.position.getZ(i) / r * (up ? 1 : -1) + 1) / 2));
+    parts.push(c);
+  };
+  disc(R, 0, false, rects.bottom); if (Rt > 0.0005) disc(Rt, H, true, rects.top);
+  return mergeArrays(parts.map(geoArrays));
+}
+function mergeArrays(list) {
+  let vN = 0, iN = 0; list.forEach((a) => { vN += a.pos.length / 3; iN += a.idx.length; });
+  const out = { pos: new Float32Array(vN * 3), nor: new Float32Array(vN * 3), uv: new Float32Array(vN * 2), idx: new Uint32Array(iN) }; let vo = 0, io = 0;
+  for (const a of list) { out.pos.set(a.pos, vo * 3); out.nor.set(a.nor, vo * 3); out.uv.set(a.uv, vo * 2); for (let i = 0; i < a.idx.length; i++) out.idx[io + i] = a.idx[i] + vo; vo += a.pos.length / 3; io += a.idx.length; }
+  return out;
+}
+function readBuild() {
+  const type = $('bType').value, a = (+$('bA').value || 1) / 100, b = (+$('bB').value || 1) / 100, c = (+$('bC').value || 1) / 100;
+  return { type, a, b, c, seg: clamp(Math.round(+$('bSeg').value || 1), 1, 16), bulge: type === 'round' ? (+$('bBulge').value || 0) / 1000 : 0, col: $('bCol').value };
+}
+function itemsFor(q, scale = 1) {
+  if (q.type === 'cyl') { const R = q.a / 2, c = 2 * Math.PI * Math.max(q.a, q.b) / 2; return [{ key: 'side', w: c * scale, h: q.c * scale }, { key: 'top', w: q.b * scale, h: q.b * scale }, { key: 'bottom', w: q.a * scale, h: q.a * scale }]; }
+  if (q.type === 'card') return [{ key: 'pz', w: q.a, h: q.b }];
+  return boxItems(q.a, q.b, q.c).map((i) => ({ ...i, w: i.w * scale, h: i.h * scale }));
+}
+function geometryFor(q, rects) {
+  if (q.type === 'cyl') return makeCyl(q.a / 2, q.b / 2, q.c, q.seg, rects);
+  if (q.type === 'card') {
+    const g = new THREE.PlaneGeometry(q.a, q.b); g.translate(0, q.b / 2, 0);
+    for (let i = 0; i < 4; i++) g.attributes.uv.setXY(i, ...rectUV(rects.pz, g.attributes.uv.getX(i), 1 - g.attributes.uv.getY(i)));
+    return geoArrays(g);
+  }
+  return makeBox(q.a, q.b, q.c, q.seg, q.bulge, rects);
+}
+const shade = (hex, k) => { const [r, g, b] = hex2rgb(hex); const f = (v) => clamp(Math.round(v * k), 0, 255); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+function paintRects(rects, col, label, tint) {
+  const keys = Object.keys(rects);
+  keys.forEach((k, i) => {
+    const r = rects[k], pad = 2; actx.fillStyle = tint ? shade(col, 0.88 + (i % 3) * 0.07) : col;
+    actx.fillRect(r.x - pad, r.y - pad, r.w + 2 * pad, r.h + 2 * pad);        // pad = edge bleed
+    if (label) { actx.fillStyle = 'rgba(0,0,0,.45)'; actx.font = `bold ${Math.max(6, Math.min(r.w, r.h) / 4)}px system-ui, sans-serif`; actx.textAlign = 'center'; actx.textBaseline = 'middle'; actx.fillText(FNAMES[k] || k.toUpperCase(), r.x + r.w / 2, r.y + r.h / 2); }
+  });
+}
+$('bCreate').onclick = async () => {
+  if (nV && undoStack.length && !confirm('Replace the current prop with a new one? Download it first if you want to keep your edits.')) return;
+  const q = readBuild(), AS = +$('bAtlas').value;
+  const lay = shelfLayout(itemsFor(q), AS, AS); if (!lay) return flash('Could not fit the faces in the atlas');
+  resetHistory(); cancelAdjust();
+  alphaMat = q.type === 'card'; matSide = alphaMat ? THREE.DoubleSide : THREE.FrontSide; applyMaterialFlags();
+  atlas.width = atlas.height = AS; actx.clearRect(0, 0, AS, AS);
+  actx.fillStyle = shade(q.col, 0.6); if (!alphaMat) actx.fillRect(0, 0, AS, AS);
+  paintRects(lay, q.col, $('bLabel').checked && q.type !== 'card', true);
+  makeTexture(); setAtlasSizeUI();
+  const a = geometryFor(q, lay); a.col = new Float32Array(a.pos.length).fill(1);
+  assetName = $('bName').value.trim() || 'new-prop'; $('outName').value = assetName;
+  setGeometry(a); recalcNormals(null, S.angle); markAtlasDirty(); syncAtlasView(); drawUV(); frame(); refreshDims();
+  if ($('bAO').checked) await bakeAO();
+  updateHud(); scheduleMeasure(); scheduleSave();
+};
+$('bAdd').onclick = async () => {
+  if (!nV) return flash('Load or create a prop first');
+  const q = readBuild(), dens = (+$('bDens').value || 2) * 100;       // px per metre
+  snapshot();
+  const rects = allocRects(itemsFor(q, dens)); if (!rects) { popUndo(); return flash('No room in the atlas — lower “Detail px”'); }
+  paintRects(rects, q.col, false, true); markAtlasDirty();
+  const a = geometryFor(q, rects), b = bounds(), n = a.pos.length / 3, hh = q.type === 'cyl' ? Math.max(q.a, q.b) / 2 : q.a / 2;
+  let ox = 0, oy = 0; const place = $('bPlace').value;
+  if (place === 'top') oy = b.max[1]; else if (place === 'side') ox = b.max[0] + hh + 0.01;
+  for (let i = 0; i < n; i++) { a.pos[i * 3] += ox; a.pos[i * 3 + 1] += oy; }
+  const vo = nV, fo = nF;
+  const pos = new Float32Array([...P, ...a.pos]), nor = new Float32Array([...N, ...a.nor]), uv = new Float32Array([...UV, ...a.uv]);
+  const col = new Float32Array(pos.length).fill(1); col.set(COL);
+  const idx = new Uint32Array(IDX.length + a.idx.length); idx.set(IDX); for (let i = 0; i < a.idx.length; i++) idx[IDX.length + i] = a.idx[i] + vo;
+  setGeometry({ pos, nor, uv, col, idx });
+  recalcNormals(new Set(Array.from({ length: n }, (_, i) => gOf[vo + i])), S.angle);
+  const nfaces = Array.from({ length: nF - fo }, (_, i) => fo + i);
+  setFaceSelection(nfaces, false);
+  if (S.tool === 'orbit' || S.tool === 'select') setTool('move');
+  syncAtlasView(); drawUV(); updateHud(); scheduleMeasure(); scheduleSave();
+  if ($('bAO').checked) await bakeAO();
+};
+// ---- pick faces by direction
+$$('#bDir button').forEach((b) => b.onclick = () => {
+  const d = b.dataset.d.split(',').map(Number); computeFaceNormals(); const fl = [];
+  for (let f = 0; f < nF; f++) { const x = FN[f * 3], y = FN[f * 3 + 1], z = FN[f * 3 + 2], l = Math.hypot(x, y, z) || 1; if ((x * d[0] + y * d[1] + z * d[2]) / l > 0.82) fl.push(f); }
+  if (!fl.length) return flash('No faces look that way');
+  setFaceSelection(fl, false);
+});
+// ---- fill selected faces
+function paintFaces(draw) {
+  const faces = targetFaces(); if (!faces.length) return flash('Select faces first (e.g. “Pick faces by direction”)');
+  snapshot(); const r = uvBounds(faces);
+  actx.save(); actx.beginPath();
+  for (const f of faces) {
+    const t = [0, 1, 2].map((k) => { const i = IDX[f * 3 + k]; return [UV[i * 2] * atlas.width, UV[i * 2 + 1] * atlas.height]; });
+    const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3;
+    t.forEach(([x, y], k) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, X = x + dx / l * 1.2, Y = y + dy / l * 1.2; k ? actx.lineTo(X, Y) : actx.moveTo(X, Y); }); actx.closePath();
+  }
+  actx.clip(); draw(actx, r); actx.restore(); markAtlasDirty(); syncAtlasView(); scheduleMeasure(); scheduleSave();
+}
+$('fFill').onclick = () => paintFaces((c, r) => { c.fillStyle = $('fCol').value; c.fillRect(r.x0 - 2, r.y0 - 2, r.x1 - r.x0 + 4, r.y1 - r.y0 + 4); });
+$('fPick').onclick = () => $('fFile').click();
+$('fFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { B.img = await createImageBitmap(f); $('fName').textContent = `${f.name} (${B.img.width}×${B.img.height})`; $('fApply').disabled = false; } catch { flash('Could not read that image'); } e.target.value = ''; };
+$('fApply').onclick = () => B.img && paintFaces((c, r) => {
+  const w = r.x1 - r.x0, h = r.y1 - r.y0, rot = +$('fRot').value, sw = rot % 180 ? h : w, sh = rot % 180 ? w : h, im = B.img, fit = $('fFit').value;
+  let dw = sw, dh = sh; if (fit !== 'stretch') { const k = (fit === 'cover' ? Math.max : Math.min)(sw / im.width, sh / im.height); dw = im.width * k; dh = im.height * k; }
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.translate(r.x0 + w / 2, r.y0 + h / 2); c.rotate(rot * Math.PI / 180); if ($('fFlip').checked) c.scale(-1, 1); c.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+});
+$('fTSize').oninput = () => { $('fTSizev').textContent = $('fTSize').value + '%'; };
+$('fStamp').onclick = () => paintFaces((c, r) => {
+  const w = r.x1 - r.x0, h = r.y1 - r.y0, txt = $('fText').value || ' '; let fs = Math.min(w, h) * $('fTSize').value / 100;
+  c.font = `bold ${fs}px system-ui, sans-serif`; const mw = c.measureText(txt).width; if (mw > w * 0.94) fs *= w * 0.94 / mw;
+  c.font = `bold ${fs}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = $('fTCol').value; c.fillText(txt, r.x0 + w / 2, r.y0 + h / 2);
+});
+
+// =====================================================================================================================
+// view
+// =====================================================================================================================
+function applyShade() {
+  mesh.material = { lit: matLit, unlit: matUnlit, ao: matAO, uv: matChecker, normal: matNormal, flat: matFlat }[S.shade];
+  mesh.material.needsUpdate = true;
+}
+$$('#shadeSel button').forEach((b) => b.onclick = () => { S.shade = b.dataset.s; $$('#shadeSel button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); applyShade(); });
+$('vWire').onchange = (e) => { S.wire = wireMesh.visible = e.target.checked; };
+$('vVerts').onchange = (e) => { S.verts = pts.visible = e.target.checked; };
+$('vNearest').onchange = (e) => { S.nearest = e.target.checked; applyFilter(); };
+$('vBack').onchange = (e) => { S.back = e.target.checked; applyMaterialFlags(); };
+$('vGrid').onchange = (e) => { grid.visible = e.target.checked; };
+$('vRuler').onchange = (e) => { ruler.visible = e.target.checked; };
+$('vBg').onchange = (e) => { scene.background.setHex(e.target.checked ? 0x808080 : 0x14161a); };
+function frame() {
+  if (!nV) return;
+  const b = bounds(), c = new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
+  const size = new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]), r = Math.max(size.x, size.y, size.z, 0.02);
+  frame.c = c; frame.d = r / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.95;
+  controls.target.copy(c); controls.minDistance = r * 0.3; controls.maxDistance = frame.d * 6;
+  ruler.position.set(b.max[0] + 0.1 + r * 0.05, 0, 0);
+  setView('persp');
+}
+const VIEWS = { front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0.0001], persp: [0.55, 0.4, 0.75] };
+function setView(v) { const d = new THREE.Vector3(...VIEWS[v]).normalize().multiplyScalar(frame.d || 1); camera.position.copy(controls.target).add(d); controls.update(); }
+$$('#views button').forEach((b) => b.onclick = () => setView(b.dataset.v));
+$('frame').onclick = frame;
+
+function updateHud() {
+  if (!nV) return;
+  const b = bounds();
+  $('hud').textContent = `${assetName}  ${nF} tris · ${nV} verts · ${selCountN} sel\n` +
+    `${(b.max[0] - b.min[0]).toFixed(3)} × ${(b.max[1] - b.min[1]).toFixed(3)} × ${(b.max[2] - b.min[2]).toFixed(3)} m`;
+  refreshDims();
+}
+
+// =====================================================================================================================
+// export
+// =====================================================================================================================
+function blobOf(canvas, type, q) { return new Promise((res) => canvas.toBlob(res, type, q)); }
+async function buildGLB() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P.slice(), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N.slice(), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(UV.slice(), 2));
+  g.setAttribute('color', new THREE.BufferAttribute(COL.slice(), 3));
+  g.setIndex(new THREE.BufferAttribute(nV < 65536 ? Uint16Array.from(IDX) : IDX.slice(), 1));
+  const t = new THREE.Texture(atlas); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.name = assetName + '_atlas'; t.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({ name: assetName, map: t, roughness: 0.8, metalness: 0, alphaTest: alphaMat ? 0.5 : 0, side: alphaMat ? THREE.DoubleSide : matSide });
+  const mm = new THREE.Mesh(g, m); mm.name = assetName;
+  const buf = await new GLTFExporter().parseAsync(mm, { binary: true, onlyVisible: false });
+  return patchWebP(buf);
+}
+async function patchWebP(buf) {
+  const webp = await blobOf(atlas, 'image/webp', S.webp);
+  if (!webp || webp.type !== 'image/webp') return buf;     // browser can't encode WebP: keep the PNG
+  const data = new Uint8Array(await webp.arrayBuffer()), dv = new DataView(buf);
+  const jl = dv.getUint32(12, true), json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
+  const bl = dv.getUint32(20 + jl, true), bin = new Uint8Array(buf, 28 + jl, bl);
+  const imgBV = json.images[0].bufferView, chunks = []; let off = 0;
+  json.bufferViews.forEach((bv, i) => {
+    const bytes = i === imgBV ? data : bin.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength);
+    bv.byteOffset = off; bv.byteLength = bytes.length; chunks.push(bytes); off += (bytes.length + 3) & ~3;
+  });
+  json.buffers[0].byteLength = off;
+  json.images[0].mimeType = 'image/webp';
+  json.textures.forEach((tx) => { tx.extensions = { EXT_texture_webp: { source: tx.source } }; delete tx.source; });
+  json.extensionsUsed = [...new Set([...(json.extensionsUsed || []), 'EXT_texture_webp'])];
+  json.extensionsRequired = [...new Set([...(json.extensionsRequired || []), 'EXT_texture_webp'])];
+  const jb = new TextEncoder().encode(JSON.stringify(json)), jp = (jb.length + 3) & ~3, total = 12 + 8 + jp + 8 + off;
+  const out = new Uint8Array(total), o = new DataView(out.buffer);
+  o.setUint32(0, 0x46546c67, true); o.setUint32(4, 2, true); o.setUint32(8, total, true);
+  o.setUint32(12, jp, true); o.setUint32(16, 0x4e4f534a, true); out.set(jb, 20); out.fill(0x20, 20 + jb.length, 20 + jp);
+  const bo = 20 + jp; o.setUint32(bo, off, true); o.setUint32(bo + 4, 0x004e4942, true);
+  let p = bo + 8; for (const c of chunks) { out.set(c, p); p += (c.length + 3) & ~3; }
+  return out.buffer;
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const outName = () => ($('outName').value.trim() || 'prop').replace(/\.glb$/i, '').replace(/[^\w.-]+/g, '-');
+$('dlGlb').onclick = async () => { try { const b = await buildGLB(); download(new Blob([b], { type: 'model/gltf-binary' }), outName() + '.glb'); } catch (e) { flash('Export failed: ' + e.message); console.error(e); } };
+$('dlPng').onclick = async () => download(await blobOf(atlas, 'image/png'), outName() + '-atlas.png');
+$('webpQ').oninput = (e) => { S.webp = e.target.value / 100; $('webpQv').textContent = e.target.value; scheduleMeasure(); };
+let measureT, lastBytes = 0;
+function scheduleMeasure() { clearTimeout(measureT); measureT = setTimeout(measure, 700); }
+async function measure() {
+  if (!nV) return;
+  try { lastBytes = (await buildGLB()).byteLength; } catch { lastBytes = 0; }
+  const b = bounds(), kb = lastBytes / 1024;
+  const warn = nF > 2500 ? 'bad' : nF > 1200 ? 'warn' : '';
+  $('stats').innerHTML = `<span class="${warn}">tris  ${nF}</span>\nverts ${nV}\natlas ${atlas.width}×${atlas.height}${alphaMat ? '  (alpha cut-out)' : ''}\n` +
+    `size  ${(b.max[0] - b.min[0]).toFixed(3)} × ${(b.max[1] - b.min[1]).toFixed(3)} × ${(b.max[2] - b.min[2]).toFixed(3)} m\n` +
+    `file  ${kb.toFixed(1)} KB uncompressed-geometry (≈ ${Math.max(6, kb - nV * 0.032).toFixed(0)} KB after optimize)`;
+  const gy = b.min[1];
+  if (Math.abs(gy) > 0.003) $('stats').innerHTML += `\n<span class="warn">bottom is ${gy > 0 ? 'above' : 'below'} the ground by ${(Math.abs(gy) * 1000).toFixed(0)} mm — use “Ground + centre”</span>`;
+}
+
+// =====================================================================================================================
+// autosave (IndexedDB)
+// =====================================================================================================================
+const DB = 'ps2-editor';
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+let saveT;
+function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(save, 1200); }
+async function save() {
+  try {
+    if (!nV) return;
+    const png = await blobOf(atlas, 'image/png');
+    const db = await idb();
+    db.transaction('s', 'readwrite').objectStore('s').put({ name: assetName, alphaMat, side: matSide, ...snapshotArrays(), png, t: Date.now() }, 'last');
+  } catch (e) { /* storage unavailable: fine */ }
+}
+async function restore() {
+  try {
+    const db = await idb();
+    const s = await new Promise((res, rej) => { const r = db.transaction('s').objectStore('s').get('last'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    if (!s) return;
+    const bmp = await createImageBitmap(s.png);
+    atlas.width = bmp.width; atlas.height = bmp.height; actx.clearRect(0, 0, atlas.width, atlas.height); actx.drawImage(bmp, 0, 0);
+    assetName = s.name; alphaMat = s.alphaMat; matSide = s.side;
+    resetHistory(); applyMaterialFlags(); makeTexture(); setGeometry({ pos: s.pos, nor: s.nor, uv: s.uv, col: s.col, idx: s.idx });
+    $('outName').value = assetName + '-edit'; setAtlasSizeUI();
+    syncAtlasView(); drawUV(); frame(); markAtlasDirty();
+  } catch (e) { flash('Nothing to restore'); }
+}
+$('restoreBtn').onclick = restore;
+(async () => { try { const db = await idb(); const k = await new Promise((res) => { const r = db.transaction('s').objectStore('s').count(); r.onsuccess = () => res(r.result); r.onerror = () => res(0); }); $('restoreBtn').disabled = !k; } catch {} })();
+
+// =====================================================================================================================
+// misc UI
+// =====================================================================================================================
+$$('#tabs button').forEach((b) => b.onclick = () => {
+  $$('#tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+  $$('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  curTab = b.dataset.tab;
+  if (curTab === 'paint' || curTab === 'uv') { $('slot-' + curTab).appendChild($('atlasBlock')); setUVTool(uvTool); requestAnimationFrame(drawUV); }
+});
+$('openBtn').onclick = () => $('fileIn').click();
+$('fileIn').onchange = async (e) => { const f = e.target.files[0]; if (f) await loadBuffer(await f.arrayBuffer(), f.name.replace(/\.glb$/i, '')); e.target.value = ''; };
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && /\.glb$/i.test(f.name)) await loadBuffer(await f.arrayBuffer(), f.name.replace(/\.glb$/i, '')); });
+$('assetSel').onchange = (e) => { const m = manifest[+e.target.value]; if (m) loadURL('assets/' + m.file, m.file.replace(/\.glb$/i, '')); };
+
+addEventListener('keydown', (e) => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && k === 'y') { e.preventDefault(); redo(); }
+  else if (mod) return;
+  else if (k >= '1' && k <= '7') setTool(['orbit', 'select', 'move', 'rotate', 'scale', 'paint', 'ao'][+k - 1]);
+  else if (k === 'f') frame();
+  else if (k === 'a') { e.altKey ? sel.fill(0) : sel.fill(1); selChanged(); }
+  else if (k === 'i') { for (let g = 0; g < G; g++) sel[g] ^= 1; selChanged(); }
+  else if (k === '[' || k === ']') { S.size = clamp(S.size + (k === ']' ? 1 : -1), 1, 64); $('psize').value = S.size; $('psizev').textContent = S.size; }
+});
+
+let manifest = [];
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+resize(); setTool('orbit'); setPTool('brush'); setUVTool('select'); applyShade(); updateUndoUI();
+try {
+  manifest = await (await fetch('assets/manifest.json')).json();
+  $('assetSel').innerHTML = manifest.map((m, i) => `<option value="${i}">${m.name}</option>`).join('');
+} catch { $('msg').textContent = 'Could not load assets/manifest.json — use Open .glb…'; }
+const qi = parseInt(new URLSearchParams(location.search).get('i') ?? '0', 10) || 0;
+if (new URLSearchParams(location.search).has('restore')) await restore();
+else if (manifest[qi]) { $('assetSel').value = String(qi); await loadURL('assets/' + manifest[qi].file, manifest[qi].file.replace(/\.glb$/i, '')); }
+window.editor = { S, get sel() { return sel; }, get G() { return G; }, get nF() { return nF; }, get nV() { return nV; }, get P() { return P; }, setTool, applySel, selChanged, undo, redo,
+  get undoDepth() { return undoStack.length; }, buildGLB, atlas, camera, controls, mesh, loadBuffer };
+</script>
+</body>
+</html>

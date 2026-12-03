@@ -37,6 +37,23 @@ Sheet 6 (`props/sheet6.jpg`, 896x1200, labelled grid; cols Front|Back|Side|Top; 
 `sideCell` = side-view photo -> elliptical rings (bags, flat things). Cell rects there: cols x=[92,281,469,684] w=[176,174,202,206]; rows y=[58,316,607,907] h=[244,278,287,288].
 three's LatheGeometry leaves the last ring's normal un-normalized (=black after quantize): lib calls `normalizeNormals()`.
 
+## Prop Editor (`editor.html`)
+Standalone in-browser touch-up tool (same three.js CDN as the gallery; serve over HTTP). Loads any `assets/*.glb` (or drop/open one), edits, downloads a `.glb`.
+Cheat sheet for humans: `editor-help.html` (keep in sync when adding tools).
+Tabs: File (asset/export/budget), UV (select islands in atlas, move/rotate/scale/flip, nudge, planar/camera projection, pack; "move pixels too" re-samples the atlas via per-triangle affine remap), Mesh (vertex select, move/rotate/scale gizmo, mirror X/Z, soft select, smooth/push/delete/flip, normals, W/H/D, ground), AO (bake vertex AO via raycasts, hand-paint dark/light/smooth), Build (new prop from box/pillow box/cylinder/card, add parts with auto atlas space, pick faces by direction, fill selected faces with colour/image/text), Paint (atlas + on-model brush/blur/clone/fill/text, HSL/levels/posterize, replace colour, atlas resize), View.
+Undo/redo, autosave to IndexedDB. Export = WebP atlas + plain geometry; shrink with `node tools/optimize.mjs in.glb assets/<name>.glb`, then add a manifest entry. Edited GLBs are not tied to `props/<p>/build.mjs`.
+
+## Easy Prop Maker (`easy_prop_maker.html`)
+Beginner wizard: pick family -> download 1024 template (layout from `templateLayout`, tiles: front/back label, lid top, decal A/B + generated glass/lid strips) -> upload sheet or pieces -> tweak (sliders, glass/plastic/metal/ceramic/matte baked into atlas, liquid level, lid, decals) -> export.
+Families (`PRESETS[k].family`, default lathe; `SLOTDEFS`/`slotDefs()` = art tiles per family; `buildGeometry`/`paintAtlas`/`tileMeta`/controls dispatch on `fam()`):
+- lathe: jar, bottle, can, tall bottle (label wrap, lid, glass/liquid). Body (`strip`) and lid side (`lidSide`) are generated unless the user supplies art (flat/grey tiles in an uploaded sheet count as empty); supplied body art disables the glass/liquid sliders.
+- box: milk, juice, cereal, small box. `buildBox` = pillow-bulge faces (`addGrid`, numeric normals) + optional gable roof/fin. Tiles: front, back, side (used both sides, includes gable triangle), top/roof (top-down; roof = back slope on top half, front slope on bottom), decals on a chosen face.
+- produce: round, egg/mango, long, root. `buildProduce` = lathe from `produceProfile` (peak/roundness/dimples), `depth` squashes z (pillow), front/back planar-projected art, optional stem lathe, drooping double-sided alpha-cutout leaf card (`keyOut` removes a plain background), sticker patch.
+Shared: Colour adjust (hue/sat/light per-pixel on art tiles), stretch warning if size drifts >14% from the template aspect.
+Placeholders (soon): plate, pot, square bottle. PS2 look = opaque, baked highlights, no alpha blend (decals may be alpha-masked).
+Own quantised GLB writer (KHR_mesh_quantization + EXT_texture_webp, ~15KB, budget 16KB). "Save project" = json with art; "Fine-tune in full editor" hands off via IndexedDB (`editor.html?restore=1`).
+Label keeps the template's aspect ratio (arc is derived from label height and radius). Code is duplicated with editor.html (AO bake, etc.), not yet a shared module.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.
