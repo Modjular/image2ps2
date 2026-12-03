@@ -26,5 +26,9 @@
   {"name": "Lap Cheong", "file": "lap-cheong.glb", "prop": "lapcheong"},
   {"name": "Chili Crisp", "file": "chili-crisp.glb", "prop": "chilicrisp"},
   {"name": "Ginger", "file": "ginger.glb", "prop": "ginger"},
-  {"name": "Kabocha Half", "file": "kabocha-half.glb", "prop": "kabocha"}
+  {"name": "Kabocha Half", "file": "kabocha-half.glb", "prop": "kabocha"},
+  {"name": "Chili Sauce", "file": "chili-sauce.glb", "prop": "chilisauce"},
+  {"name": "Napa Cabbage 2", "file": "napa-cabbage-2.glb", "prop": "napa2"},
+  {"name": "Kimchi Jar", "file": "kimchi-jar.glb", "prop": "kimchi"},
+  {"name": "Matcha Sticks", "file": "pocky-box.glb", "prop": "pocky"}
 ]
