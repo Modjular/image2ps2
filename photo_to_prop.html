@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photo to Prop</title>
+<style>
+  :root { --bg:#14161a; --panel:#1e2126; --line:#343941; --fg:#e8eaed; --dim:#9aa0a6; --accent:#6ea8fe; --good:#6fcf97; --warn:#f2b54a; --bad:#ef6b6b; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, sans-serif; }
+  button, select, input { font:inherit; color:var(--fg); }
+  button { background:#2b2f36; border:1px solid #3a3f47; border-radius:10px; padding:8px 14px; min-height:42px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#0b1220; border-color:var(--accent); font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  select, input[type=text], input[type=number] { background:#14161a; border:1px solid #3a3f47; border-radius:8px; padding:6px 8px; min-height:38px; min-width:0; }
+  input[type=range] { width:100%; accent-color:var(--accent); min-height:28px; }
+  input[type=color] { width:44px; height:36px; padding:0; border:1px solid #3a3f47; border-radius:8px; background:none; }
+  a { color:var(--accent); }
+  header { position:sticky; top:0; z-index:10; background:var(--bg); border-bottom:1px solid var(--line); padding:calc(8px + env(safe-area-inset-top)) 14px 8px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:16px; } header nav { margin-left:auto; font-size:13px; display:flex; gap:12px; }
+  #app { display:grid; grid-template-columns:minmax(0, 1fr); }
+  #stage { position:sticky; top:50px; z-index:5; background:var(--bg); padding:8px 14px 4px; }
+  #view { width:100%; height:38dvh; border-radius:14px; background:#1a1d22; overflow:hidden; touch-action:none; position:relative; }
+  #view canvas { width:100%; height:100%; display:block; }
+  #msg { position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:16px; color:var(--dim); pointer-events:none; }
+  #stats { font:12px/1.5 ui-monospace, monospace; color:var(--dim); margin:6px 0 0; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  #panel { padding:0 14px 90px; }
+  @media (min-width:900px) {
+    #app { grid-template-columns:minmax(0, 1fr) 460px; align-items:start; }
+    #stage { grid-column:1; grid-row:1; top:50px; height:calc(100dvh - 50px); padding:14px; } #view { height:calc(100dvh - 150px); }
+    #panel { grid-column:2; grid-row:1; padding-top:14px; }
+  }
+  details.grp { background:var(--panel); border:1px solid var(--line); border-radius:12px; margin:10px 0; }
+  details.grp > summary { cursor:pointer; padding:11px 14px; font-weight:600; list-style:none; } details.grp > summary::-webkit-details-marker { display:none; }
+  details.grp > summary::after { content:"▾"; float:right; color:var(--dim); } details.grp:not([open]) > summary::after { content:"▸"; }
+  details.grp .in { padding:0 14px 12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:7px 0; }
+  .ctl { display:grid; grid-template-columns:104px 1fr 54px; gap:8px; align-items:center; margin:3px 0; }
+  .ctl label { color:var(--dim); font-size:13.5px; } .ctl .v { text-align:right; color:var(--dim); font:12px ui-monospace, monospace; }
+  .hint { color:var(--dim); font-size:12.5px; margin:4px 0; } .good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .drop { border:2px dashed #4a505a; border-radius:12px; padding:20px 12px; text-align:center; color:var(--dim); cursor:pointer; }
+  .drop.over { border-color:var(--accent); color:var(--fg); }
+  #sheet { width:100%; display:block; border-radius:8px; border:1px solid var(--line); touch-action:manipulation; cursor:pointer; background:#222; }
+  .roles { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px 10px; } .roles label { font-size:12.5px; color:var(--dim); display:block; } .roles select { width:100%; }
+  textarea { width:100%; height:130px; background:#14161a; border:1px solid #3a3f47; border-radius:8px; color:var(--fg); font:11.5px/1.4 ui-monospace, monospace; padding:8px; }
+  body[data-fam="box"] .lathe-only, body:not([data-fam="box"]) .box-only { display:none !important; }
+  .chk { display:flex; gap:8px; align-items:center; margin:6px 0; min-height:32px; } .chk input { width:20px; height:20px; accent-color:var(--accent); }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#000d; padding:8px 14px; border-radius:10px; z-index:20; display:none; max-width:90vw; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body data-fam="bottle">
+<header>
+  <h1>Photo to Prop</h1>
+  <span class="hint" style="margin:0">photo sheet → tiny PS2-style GLB</span>
+  <nav><a href="index.html">Gallery</a><a href="easy_prop_maker.html">Easy maker</a><a href="editor.html">Editor</a></nav>
+</header>
+<div id="app">
+  <div id="stage">
+    <div id="view"><div id="msg">Load a photo sheet to start</div></div>
+    <div id="stats"><span id="st1"></span><span id="st2"></span><span id="st3"></span></div>
+    <div class="hint" id="note"></div>
+  </div>
+  <div id="panel">
+
+    <details class="grp" open id="g1"><summary>1 · Photo sheet</summary><div class="in">
+      <div class="drop" id="drop">Tap to choose a sheet, or drop it here<br><span class="hint">product photos on a plain background (magenta works best), views in a grid: front / back / side / top</span></div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <div id="sheetBox" style="display:none">
+        <p class="hint" id="gridInfo"></p>
+        <canvas id="sheet"></canvas>
+        <p class="hint">Tap a cell to pick that object's row.</p>
+        <div class="row"><button id="detect">Detect grid</button>
+          <label class="hint">cols <input type="number" id="cols" min="1" max="12" value="4" style="width:60px"></label>
+          <label class="hint">rows <input type="number" id="rows" min="1" max="12" value="4" style="width:60px"></label></div>
+        <div class="ctl"><label>Cell margin</label><input type="range" id="margin" min="0" max="30" step="1" value="6"><span class="v"></span></div>
+        <div class="chk"><input type="checkbox" id="showMask"><label for="showMask">Show what the tool sees (mask + outline)</label></div>
+      </div>
+    </div></details>
+
+    <details class="grp" open id="g2"><summary>2 · Views</summary><div class="in">
+      <div class="row"><label class="hint">Column order</label>
+        <select id="preset"><option value="FBST">Front · Back · Side · Top</option><option value="FSBT">Front · Side · Back · Top</option><option value="FB">Front · Back</option></select></div>
+      <div class="roles">
+        <div><label>Front</label><select id="rFront" data-role="front"></select></div>
+        <div><label>Back</label><select id="rBack" data-role="back"></select></div>
+        <div><label>Side</label><select id="rSide" data-role="side"></select></div>
+        <div><label>Top</label><select id="rTop" data-role="top"></select></div>
+      </div>
+      <p class="hint">Back "same as front" reuses the front's colours. Side is used by Bag and Box; Top gives lids / box tops.</p>
+    </div></details>
+
+    <details class="grp" open id="g3"><summary>3 · Object</summary><div class="in">
+      <div class="row"><label class="hint">Type</label>
+        <select id="family"><option value="bottle">Bottle · jar · can</option><option value="bag">Bag · pack · flat (needs Side)</option><option value="produce">Produce · rounded blob</option><option value="box">Box · carton</option></select></div>
+      <div class="row"><label class="hint">Real size</label><input type="number" id="cm" min="1" max="200" step="0.5" value="15" style="width:84px"><span class="hint">cm</span>
+        <select id="measure"><option value="height">tall (front photo)</option><option value="width">wide (front photo)</option></select></div>
+      <div class="row"><label class="hint">Background</label><label class="chk" style="margin:0"><input type="checkbox" id="autoKey" checked>auto</label><input type="color" id="keyHex" value="#ff00ff"></div>
+      <div class="ctl"><label>Tolerance</label><input type="range" id="tol" min="30" max="260" step="5" value="95"><span class="v"></span></div>
+    </div></details>
+
+    <details class="grp" open id="g4"><summary>4 · Shape &amp; texture</summary><div class="in">
+      <div class="ctl lathe-only"><label>Detail</label><input type="range" id="eps" min="0.5" max="8" step="0.1" value="2"><span class="v"></span></div>
+      <div class="ctl lathe-only"><label>Sides</label><input type="range" id="segs" min="5" max="12" step="1" value="8"><span class="v"></span></div>
+      <div class="ctl lathe-only"><label>Round top</label><input type="range" id="dome" min="0" max="40" step="1" value="0"><span class="v"></span></div>
+      <div class="ctl lathe-only"><label>Depth</label><input type="range" id="squash" min="40" max="110" step="1" value="100"><span class="v"></span></div>
+      <div class="chk lathe-only"><input type="checkbox" id="wobble"><label for="wobble">Follow the bend (centre-line)</label></div>
+      <div class="chk lathe-only"><input type="checkbox" id="topDisc" checked><label for="topDisc">Flat lid from Top photo</label></div>
+      <div class="row box-only"><label class="hint">Depth from</label><select id="depthFrom"><option value="top">Top photo</option><option value="side">Side photo</option><option value="manual">Manual</option></select><input type="number" id="depthCm" min="0.5" max="60" step="0.5" value="4" style="width:70px"><span class="hint">cm</span></div>
+      <div class="ctl box-only"><label>Pillow</label><input type="range" id="bulge" min="0" max="8" step="0.5" value="2"><span class="v"></span></div>
+      <div class="chk"><input type="checkbox" id="lay"><label for="lay">Lay on its side</label></div>
+      <div class="ctl"><label>Texture px</label><input type="range" id="texMax" min="64" max="512" step="16" value="256"><span class="v"></span></div>
+      <div class="ctl"><label>WebP quality</label><input type="range" id="q" min="40" max="95" step="5" value="80"><span class="v"></span></div>
+      <div class="ctl"><label>Shading (AO)</label><input type="range" id="ao" min="0" max="100" step="5" value="65"><span class="v"></span></div>
+    </div></details>
+
+    <details class="grp" open id="g5"><summary>5 · Export</summary><div class="in">
+      <div class="row"><input type="text" id="name" value="my_prop" style="flex:1" aria-label="file name"><button id="fit" title="lower texture size / quality / detail until it fits">Fit to</button><input type="number" id="budget" min="6" max="80" value="20" style="width:64px"><span class="hint">KB</span></div>
+      <div class="row"><button class="primary" id="export" disabled style="flex:1">Download .glb</button></div>
+      <p class="hint">Put the file in <code>assets/</code> and add <code>{"name":"…","file":"…glb"}</code> to <code>assets/manifest.json</code>, or drop it into <code>editor.html</code> for touch-ups. Smaller still: <code>node tools/optimize.mjs in.glb out.glb</code>.</p>
+      <details><summary class="hint" style="cursor:pointer">Same settings as a repo build script</summary><textarea id="script" readonly></textarea></details>
+    </div></details>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), rd = Math.round;
+const toast = (t, ms = 2600) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), ms); };
+
+// =====================================================================================================================
+// state + parameters
+// =====================================================================================================================
+const st = { W: 0, H: 0, ctx: null, name: '', cols: [], rows: [], row: 0, roles: { front: 0, back: 1, side: 2, top: 3 }, cache: new Map(), forceEqual: false };
+const P = () => ({
+  cm: +$('cm').value || 10, measure: $('measure').value, family: $('family').value, tol: +$('tol').value, autoKey: $('autoKey').checked, keyHex: $('keyHex').value,
+  eps: +$('eps').value, segs: +$('segs').value, dome: +$('dome').value / 100, squash: +$('squash').value / 100, wobble: $('wobble').checked, topDisc: $('topDisc').checked,
+  lay: $('lay').checked, texMax: +$('texMax').value, q: +$('q').value / 100, ao: +$('ao').value / 100, depthFrom: $('depthFrom').value, depthCm: +$('depthCm').value,
+  bulge: +$('bulge').value / 1000, margin: +$('margin').value,
+});
+
+// =====================================================================================================================
+// sheet loading + grid detection
+// =====================================================================================================================
+async function loadFile(f) {
+  if (!f) return;
+  const bmp = await createImageBitmap(f), s = Math.min(1, 4096 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = rd(bmp.width * s); cv.height = rd(bmp.height * s);
+  const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  Object.assign(st, { W: cv.width, H: cv.height, ctx, cv, cache: new Map(), name: f.name.replace(/\.[^.]+$/, '') });
+  $('sheetBox').style.display = 'block'; st.forceEqual = false; detectGrid(); redraw(); schedule(true);
+}
+function lineRuns(score, thr = 0.82) {
+  const runs = []; let a = -1;
+  for (let i = 0; i <= score.length; i++) { const on = i < score.length && score[i] > thr; if (on && a < 0) a = i; if (!on && a >= 0) { if (runs.length && a - runs[runs.length - 1].b <= 3) runs[runs.length - 1].b = i - 1; else runs.push({ a, b: i - 1 }); a = -1; } }
+  return runs.filter((r) => r.b - r.a < 16);
+}
+function bounds(runs, len, minSize = 40) {
+  const out = []; let a = 0;
+  for (const r of runs) { if (r.a - a >= minSize) out.push({ a, b: r.a - 1 }); a = r.b + 1; }
+  if (len - a >= minSize) out.push({ a, b: len - 1 });
+  return out;
+}
+function gridLines(d, W, H, vertical) {   // a grid line = a thin strip of uniform colour that differs strongly from the strips on both sides (any colour, dark or light)
+  const L = vertical ? W : H, M = vertical ? H : W, m = [], u = new Float32Array(L), med = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  for (let i = 0; i < L; i++) {
+    const ch = [[], [], []]; for (let j = 0; j < M; j += 2) { const o = (vertical ? j * W + i : i * W + j) * 4; ch[0].push(d[o]); ch[1].push(d[o + 1]); ch[2].push(d[o + 2]); }
+    const c = ch.map(med); m.push(c); let n = 0; for (let k = 0; k < ch[0].length; k++) if (Math.abs(ch[0][k] - c[0]) + Math.abs(ch[1][k] - c[1]) + Math.abs(ch[2][k] - c[2]) < 90) n++; u[i] = n / ch[0].length;
+  }
+  const score = new Float32Array(L);
+  for (let i = 0; i < L; i++) {
+    if (u[i] < 0.85) continue;
+    const ref = [0, 1, 2].map((k) => { const v = []; for (const o of [-10, -9, -8, -7, -6, -5, 5, 6, 7, 8, 9, 10]) if (i + o >= 0 && i + o < L) v.push(m[i + o][k]); return v.length ? med(v) : m[i][k]; });
+    score[i] = Math.abs(m[i][0] - ref[0]) + Math.abs(m[i][1] - ref[1]) + Math.abs(m[i][2] - ref[2]) > 110 ? 1 : 0;
+  }
+  return score;
+}
+function detectGrid() {
+  const { W, H } = st, d = st.ctx.getImageData(0, 0, W, H).data;
+  let c = bounds(lineRuns(gridLines(d, W, H, true), 0.5), W), r = bounds(lineRuns(gridLines(d, W, H, false), 0.5), H);
+  if (c.length < 1 || c.length > 10) c = [{ a: 0, b: W - 1 }]; if (r.length < 1 || r.length > 10) r = [{ a: 0, b: H - 1 }];
+  const widest = (b) => b.reduce((m, x, i) => (x.b - x.a > b[m].b - b[m].a ? i : m), 0);
+  if (c.length === 1) c = equal(W, 4);   // no lines: guess 4 columns
+  else if (c.length < 4) {   // label strip + one big photo region (no lines between the views): split the big region into 4
+    const w = widest(c), W0 = c[w].b - c[w].a;
+    if (c.every((x, i) => i === w || x.b - x.a < 0.35 * W0)) c.splice(w, 1, ...equal(W0, 4).map((x) => ({ a: x.a + c[w].a, b: x.b + c[w].a })));
+  }
+  if (r.length === 1) r = equal(H, 4);
+  st.cols = c; st.rows = r; st.forceEqual = false; afterGrid(true);
+}
+const equal = (len, n) => Array.from({ length: n }, (_, i) => ({ a: rd((len * i) / n), b: rd((len * (i + 1)) / n) - 1 }));
+function afterGrid(guess) {
+  $('cols').value = st.cols.length; $('rows').value = st.rows.length;
+  $('gridInfo').textContent = `${st.W}×${st.H}px · ${st.cols.length} columns × ${st.rows.length} rows`;
+  for (const id of ['rFront', 'rBack', 'rSide', 'rTop']) {
+    const sel = $(id), role = sel.dataset.role; sel.innerHTML = '';
+    if (role !== 'front') sel.add(new Option('— none —', '-1'));
+    if (role === 'back') sel.add(new Option('same as front', 's'));
+    st.cols.forEach((_, i) => sel.add(new Option('column ' + (i + 1), String(i))));
+  }
+  if (guess) {
+    const n = st.cols.length, labelled = n >= 5;
+    $('preset').value = n >= 4 && !labelled ? 'FSBT' : 'FBST';
+    st.row = labelled && st.rows.length > 1 ? 1 : 0; applyPreset();
+  } else applyPreset();
+}
+function applyPreset() {
+  const n = st.cols.length, p = $('preset').value, o = Math.max(0, n - 4);   // label column(s) on the left are skipped
+  const m = p === 'FSBT' ? { front: o, side: o + 1, back: o + 2, top: o + 3 } : p === 'FB' ? { front: o, back: o + 1, side: -1, top: -1 } : { front: o, back: o + 1, side: o + 2, top: o + 3 };
+  const c = (v) => (v >= 0 && v < n ? String(v) : '-1');
+  $('rFront').value = c(m.front); $('rBack').value = c(m.back); $('rSide').value = c(m.side); $('rTop').value = c(m.top); readRoles();
+}
+function readRoles() { st.roles = { front: +$('rFront').value, back: $('rBack').value === 's' ? 's' : +$('rBack').value, side: +$('rSide').value, top: +$('rTop').value }; }
+function cellRect(r, c, m = P().margin) {
+  const R = st.rows[r], C = st.cols[c]; if (!R || !C) return null;
+  const x = C.a + m, y = R.a + m, w = C.b - C.a + 1 - 2 * m, h = R.b - R.a + 1 - 2 * m;
+  return w > 8 && h > 8 ? { x, y, w, h } : null;
+}
+function roleCell(role) {
+  let i = st.roles[role]; if (i === 's') i = st.roles.front;
+  return i >= 0 ? cellRect(st.row, i) : null;
+}
+
+// =====================================================================================================================
+// extraction: background key -> mask -> per-row silhouette
+// =====================================================================================================================
+const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function borderKey(d, W, H) {
+  const ch = [[], [], []];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < 3 || y < 3 || x >= W - 3 || y >= H - 3) { const i = (y * W + x) * 4; ch[0].push(d[i]); ch[1].push(d[i + 1]); ch[2].push(d[i + 2]); }
+  return ch.map((a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; });
+}
+function keepBig(mask, W, H) {   // drop specks / stray label text: keep blobs that are at least 6% of the biggest one
+  const lab = new Int32Array(W * H), q = new Int32Array(W * H), areas = [0]; let n = 0, mx = 0;
+  for (let s = 0; s < W * H; s++) {
+    if (!mask[s] || lab[s]) continue;
+    n++; let h = 0, t = 0, a = 0; q[t++] = s; lab[s] = n;
+    while (h < t) {
+      const p = q[h++], x = p % W, y = (p / W) | 0; a++;
+      if (x > 0 && mask[p - 1] && !lab[p - 1]) { lab[p - 1] = n; q[t++] = p - 1; } if (x < W - 1 && mask[p + 1] && !lab[p + 1]) { lab[p + 1] = n; q[t++] = p + 1; }
+      if (y > 0 && mask[p - W] && !lab[p - W]) { lab[p - W] = n; q[t++] = p - W; } if (y < H - 1 && mask[p + W] && !lab[p + W]) { lab[p + W] = n; q[t++] = p + W; }
+    }
+    areas[n] = a; if (a > mx) mx = a;
+  }
+  for (let i = 0; i < W * H; i++) if (mask[i] && areas[lab[i]] < mx * 0.06) mask[i] = 0;
+}
+function extract(rect, p = P()) {
+  const id = st.ctx.getImageData(rect.x, rect.y, rect.w, rect.h), d = id.data, W = rect.w, H = rect.h;
+  const key = p.autoKey ? borderKey(d, W, H) : hex2rgb(p.keyHex), ck = [rect.x, rect.y, W, H, key.join(), p.tol].join('|');
+  if (st.cache.has(ck)) return st.cache.get(ck);
+  const t2 = p.tol * p.tol, mask = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) { const a = d[i * 4] - key[0], b = d[i * 4 + 1] - key[1], c = d[i * 4 + 2] - key[2]; mask[i] = a * a + b * b + c * c > t2 ? 1 : 0; }
+  keepBig(mask, W, H);
+  const raw = [];
+  for (let y = 0; y < H; y++) {
+    let l = -1, r = -1;
+    for (let x = 1; x < W - 1; x++) if (mask[y * W + x] && mask[y * W + x + 1]) { l = x; break; }
+    for (let x = W - 2; x > 0; x--) if (mask[y * W + x] && mask[y * W + x - 1]) { r = x; break; }
+    raw.push(l >= 0 && r - l >= 3 ? { l, r } : null);
+  }
+  const ys = raw.map((r, i) => (r ? i : -1)).filter((i) => i >= 0), out = [];
+  for (let y = ys[0]; y <= ys[ys.length - 1]; y++) out.push({ y, ...(raw[y] || out[out.length - 1]) });
+  const med = (a, i, k) => { const w = a.slice(Math.max(0, i - k), i + k + 1).sort((u, v) => u - v); return w[w.length >> 1]; };
+  const ls = out.map((o) => o.l), rs = out.map((o) => o.r), rows = out.map((o, i) => ({ y: o.y, l: med(ls, i, 2), r: med(rs, i, 2) }));
+  const ex = { rect, W, H, d, key, tol: p.tol, rows };
+  if (st.cache.size > 60) st.cache.clear(); st.cache.set(ck, ex); return ex;
+}
+/** Crop sr (cell px) of an extracted view with the background replaced by the nearest object colour (no key-colour fringe), resampled to dw x dh. */
+function despill(ex, sr, dw, dh) {
+  const { W, H, d, key } = ex, t2 = (ex.tol * 1.5) ** 2, w = Math.max(1, rd(sr.w)), h = Math.max(1, rd(sr.h)), px = new Uint8ClampedArray(w * h * 4), has = [], R = 3;
+  const fgAt = (x, y) => { const i = (clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)) * 4, a = d[i] - key[0], b = d[i + 1] - key[1], c = d[i + 2] - key[2]; return a * a + b * b + c * c > t2; };
+  for (let y = 0; y < h; y++) {
+    const sy = rd(sr.y) + y, rawRow = [], base = [];
+    for (let x = 0; x < w; x++) { const sx = rd(sr.x) + x; rawRow.push(fgAt(sx, sy) && fgAt(sx, sy - 2) && fgAt(sx, sy + 2));   // also eroded vertically: no key-colour fringe on top/bottom edges
+      const i = (clamp(sy, 0, H - 1) * W + clamp(sx, 0, W - 1)) * 4; base.push([d[i], d[i + 1], d[i + 2]]); }
+    const ok = rawRow.map((v, x) => { for (let k = -R; k <= R; k++) if (rawRow[x + k] === false) return false; return v; });
+    has.push(ok.includes(true));
+    for (let x = 0; x < w; x++) {
+      let n = x;
+      if (!ok[x] && has[y]) { let dd = 1; while ((x - dd < 0 || !ok[x - dd]) && (x + dd >= w || !ok[x + dd])) dd++; n = x - dd >= 0 && ok[x - dd] ? x - dd : x + dd; }
+      const o = (y * w + x) * 4, c = base[Math.min(w - 1, Math.max(0, n))]; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+    }
+  }
+  for (let y = 0; y < h; y++) {   // rows with no clean object pixels (thin tips): copy the nearest clean row
+    if (has[y]) continue;
+    let dd = 1; while ((y - dd < 0 || !has[y - dd]) && (y + dd >= h || !has[y + dd])) { dd++; if (dd > h) break; }
+    const n = y - dd >= 0 && has[y - dd] ? y - dd : y + dd; if (n >= 0 && n < h) px.copyWithin(y * w * 4, n * w * 4, (n + 1) * w * 4);
+  }
+  const a = document.createElement('canvas'); a.width = w; a.height = h; a.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
+  const b = document.createElement('canvas'); b.width = Math.max(1, dw); b.height = Math.max(1, dh);
+  const bc = b.getContext('2d'); bc.imageSmoothingQuality = 'high'; bc.drawImage(a, 0, 0, b.width, b.height); return b;
+}
+function avgColour(ex) {
+  let r = 0, g = 0, b = 0, n = 0; const { W, H, d, key } = ex, t2 = (ex.tol * 1.5) ** 2;
+  for (let i = 0; i < W * H; i += 3) { const a = d[i * 4] - key[0], bb = d[i * 4 + 1] - key[1], c = d[i * 4 + 2] - key[2]; if (a * a + bb * bb + c * c > t2) { r += d[i * 4]; g += d[i * 4 + 1]; b += d[i * 4 + 2]; n++; } }
+  return n ? `rgb(${rd(r / n)},${rd(g / n)},${rd(b / n)})` : '#808080';
+}
+
+// =====================================================================================================================
+// geometry (ports of tools/lib.mjs: rectUV, rdp, photoLathe, disc, pillowBox, layDown)
+// =====================================================================================================================
+function rectUV(r, S, fu, fv) { const i = 0.5; return [(r.x + i + fu * (r.w - 2 * i)) / S.w, (r.y + i + fv * (r.h - 2 * i)) / S.h]; }
+function rdp(n, err, eps) {
+  const keep = new Set([0, n - 1]);
+  (function rec(a, b) { let m = -1, md = eps; for (let i = a + 1; i < b; i++) { const d = err(i, a, b); if (d > md) { md = d; m = i; } } if (m >= 0) { keep.add(m); rec(a, m); rec(m, b); } })(0, n - 1);
+  return [...keep].sort((p, q) => p - q);
+}
+function photoLathe({ front, back, frontRect, backRect, S, mpp, eps, segs, wobble, capTop, sideRows, shrink = 1.5 }) {
+  const ext = (rows) => ({ top: rows[0].y, bot: rows[rows.length - 1].y, lo: Math.min(...rows.map((r) => r.l)), hi: Math.max(...rows.map((r) => r.r)) });
+  const F = ext(front), B = ext(back), cx = (r) => (r.l + r.r) / 2, hw = (r) => Math.max(0.5, (r.r - r.l) / 2 - shrink), cx0f = (F.lo + F.hi) / 2, cx0b = (B.lo + B.hi) / 2;
+  const keep = rdp(front.length, (i, a, b) => {
+    const t = (i - a) / (b - a), dw = Math.abs(hw(front[i]) - (hw(front[a]) * (1 - t) + hw(front[b]) * t));
+    const dc = wobble ? Math.abs(cx(front[i]) - (cx(front[a]) * (1 - t) + cx(front[b]) * t)) : 0; return Math.max(dw, dc);
+  }, eps);
+  let rzOf = null;
+  if (sideRows) {
+    const SE = ext(sideRows), k = (F.bot - F.top) / Math.max(1, SE.bot - SE.top);
+    rzOf = (y) => { const f = (y - F.top) / Math.max(1, F.bot - F.top), n = sideRows.length - 1, s = sideRows[Math.min(n, Math.max(0, Math.round(f * n)))]; return Math.max(0.5, ((s.r - s.l) / 2 - shrink) * k); };
+  }
+  const rows = keep.map((i) => ({ y: front[i].y, r: hw(front[i]), c: wobble ? cx(front[i]) : cx0f, z: rzOf ? rzOf(front[i].y) : null }));
+  if (!capTop) rows.unshift({ y: rows[0].y - 0.5, r: 0.01, c: rows[0].c, z: rzOf ? 0.01 : null });
+  rows.push({ y: rows[rows.length - 1].y + 0.5, r: 0.01, c: rows[rows.length - 1].c, z: rzOf ? 0.01 : null });
+  rows.reverse();
+  const bottomY = rows[0].y, scaleB = (B.bot - B.top) / Math.max(1, F.bot - F.top);
+  const crop = (E, rect) => ({ x: E.lo - 1, y: E.top, w: E.hi - E.lo + 3, h: E.bot - E.top + 1, rect }), cf = crop(F, frontRect), cb = crop(B, backRect);
+  const half = (isFront) => {
+    const pts = rows.map((r) => new THREE.Vector2(r.r * mpp, (bottomY - r.y) * mpp));
+    const g = new THREE.LatheGeometry(pts, segs, isFront ? -Math.PI / 2 : Math.PI / 2, Math.PI); g.normalizeNormals();
+    const pos = g.attributes.position, uv = g.attributes.uv, nor = g.attributes.normal, ring = rows.length;
+    for (let i = 0; i < pos.count; i++) {
+      const j = i % ring; pos.setX(i, pos.getX(i) + (rows[j].c - cx0f) * mpp);
+      if (rows[j].z) { const sc = rows[j].z / rows[j].r; pos.setZ(i, pos.getZ(i) * sc); const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i) / sc, l = Math.hypot(nx, ny, nz) || 1; nor.setXYZ(i, nx / l, ny / l, nz / l); }
+      const x = pos.getX(i), y = pos.getY(i), ypx = bottomY - y / mpp; let u, v;
+      if (isFront) { u = (cx0f + x / mpp - cf.x) / cf.w; v = (ypx - cf.y) / cf.h; } else { u = (cx0b - scaleB * (x / mpp) - cb.x) / cb.w; v = (B.top + (ypx - F.top) * scaleB - cb.y) / cb.h; }
+      uv.setXY(i, ...rectUV(isFront ? cf.rect : cb.rect, S, clamp(u, 0, 1), clamp(v, 0, 1)));
+    }
+    return g;
+  };
+  const top = rows[rows.length - 1];
+  return { geo: mergeGeometries([half(true), half(false)]), topR: top.r * mpp, topY: (bottomY - top.y) * mpp };
+}
+function pillowBox({ W, H, D, seg, bulge, faces, S }) {
+  const g = new THREE.BoxGeometry(W, H, D, ...seg), pos = g.attributes.position, uv = g.attributes.uv, order = ['px', 'nx', 'py', 'ny', 'pz', 'nz'], hw = W / 2, hh = H / 2, hd = D / 2;
+  for (let gi = 0; gi < 6; gi++) {
+    const grp = g.groups[gi], f = faces[order[gi]], seen = new Set();
+    for (let k = grp.start; k < grp.start + grp.count; k++) seen.add(g.index.getX(k));
+    for (const i of seen) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); let fu, fv;
+      switch (order[gi]) {
+        case 'pz': fu = (x + hw) / W; fv = 1 - (y + hh) / H; break; case 'nz': fu = 1 - (x + hw) / W; fv = 1 - (y + hh) / H; break;
+        case 'px': fu = 1 - (z + hd) / D; fv = 1 - (y + hh) / H; break; case 'nx': fu = (z + hd) / D; fv = 1 - (y + hh) / H; break;
+        case 'py': fu = (x + hw) / W; fv = (z + hd) / D; break; case 'ny': fu = (x + hw) / W; fv = 1 - (z + hd) / D; break;
+      }
+      if (f.flip) { fu = 1 - fu; fv = 1 - fv; }
+      uv.setXY(i, ...rectUV(f.rect, S, fu, fv));
+      const ax = Math.abs(x / hw), ay = Math.abs(y / hh), az = Math.abs(z / hd), n = order[gi][1], sg = order[gi][0] === 'p' ? 1 : -1;
+      const fall = n === 'z' ? (1 - ax * ax) * (1 - ay * ay) : n === 'x' ? (1 - az * az) * (1 - ay * ay) : (1 - ax * ax) * (1 - az * az);
+      if (n === 'x') pos.setX(i, x + sg * bulge * fall); if (n === 'y') pos.setY(i, y + sg * bulge * fall); if (n === 'z') pos.setZ(i, z + sg * bulge * fall);
+    }
+  }
+  g.computeVertexNormals(); g.translate(0, hh, 0); return g;
+}
+const bbox = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r)); return { x: lo, y: rows[0].y, w: hi - lo + 1, h: rows.length }; };
+
+// =====================================================================================================================
+// the build: parameters + chosen cells -> { geometry, atlas canvas }
+// =====================================================================================================================
+function need(role, label) { const c = roleCell(role); if (!c) throw new Error(`Pick a ${label} view (step 2).`); const e = extract(c); if (!e.rows.length) throw new Error(`Nothing found in the ${label} cell. Adjust Tolerance / Background.`); return e; }
+const notes = [];
+function buildLatheProp(p) {
+  const F0 = need('front', 'front'), bk = roleCell('back'), B0 = bk ? need('back', 'back') : F0, fam = p.family;
+  let topC = p.topDisc && fam !== 'produce' && fam !== 'bag' && roleCell('top') ? need('top', 'top') : null; notes.length = 0;
+  if (topC && bbox(topC.rows).w < 0.75 * Math.max(...F0.rows.map((r) => r.r - r.l))) { topC = null; notes.push('Flat lid skipped: the top view is much narrower than the body (nozzle / cap), so the silhouette keeps its tip.'); }
+  const sideC = fam === 'bag' && roleCell('side') ? need('side', 'side') : null;
+  let front = F0.rows, back = B0.rows;
+  const mpp = p.measure === 'width' ? p.cm / 100 / (Math.max(...front.map((r) => r.r - r.l)) + 1) : p.cm / 100 / front.length;
+  if (p.dome) {   // round off a flat-topped silhouette
+    const dome = (rows) => { const D = Math.max(2, rows.length * p.dome); return rows.map((r, i) => { if (i >= D) return r; const t = 1 - i / D, f = Math.max(0.12, Math.sqrt(1 - t * t)), c = (r.l + r.r) / 2, h = ((r.r - r.l) / 2) * f; return { ...r, l: c - h, r: c + h }; }); };
+    front = dome(front); back = dome(back);
+  }
+  if (topC) {   // flat lid disc replaces the rounded top corners: trim rows narrower than 90% of the lid width
+    const trim = (rows) => { const mx = Math.max(...rows.slice(0, 30).map((r) => r.r - r.l)); let i = 0; while (i < rows.length - 1 && rows[i].r - rows[i].l < 0.9 * mx) i++; return rows.slice(i); };
+    front = trim(front); back = trim(back);
+  }
+  const cropOf = (rows) => { const lo = Math.min(...rows.map((r) => r.l)), hi = Math.max(...rows.map((r) => r.r)); return { x: lo - 1, y: rows[0].y, w: hi - lo + 3, h: rows[rows.length - 1].y - rows[0].y + 1 }; };
+  const cf = cropOf(front), cb = cropOf(back), sc = clamp(p.texMax / cf.h, 0.08, 1.5);
+  const frontRect = { x: 0, y: 0, w: rd(cf.w * sc), h: rd(cf.h * sc) }, backRect = { x: frontRect.w + 2, y: 0, w: rd(cb.w * sc), h: rd(cb.h * sc) };
+  let topBox = null, topRect = null;
+  if (topC) { const b = bbox(topC.rows); topBox = b; const ts = rd(Math.max(b.w, b.h) * sc); topRect = { x: backRect.x + backRect.w + 2, y: 0, w: ts, h: ts }; }
+  const S = { w: topRect ? topRect.x + topRect.w : backRect.x + backRect.w, h: Math.max(frontRect.h, backRect.h, topRect ? topRect.h : 0) };
+  const atlas = document.createElement('canvas'); atlas.width = S.w; atlas.height = S.h; const ac = atlas.getContext('2d'); ac.fillStyle = '#808080'; ac.fillRect(0, 0, S.w, S.h);
+  ac.drawImage(despill(F0, cf, frontRect.w, frontRect.h), frontRect.x, frontRect.y);
+  if (bk) ac.drawImage(despill(B0, cb, backRect.w, backRect.h), backRect.x, backRect.y);
+  else ac.drawImage(despill(F0, { x: cf.x + cf.w * 0.15, y: cf.y, w: 6, h: cf.h }, backRect.w, backRect.h), backRect.x, backRect.y);   // no back photo: smear a clean strip of the front
+  if (topRect) ac.drawImage(despill(topC, topBox, topRect.w, topRect.h), topRect.x, topRect.y);
+  const lathe = photoLathe({ front, back, frontRect, backRect, S, mpp, eps: p.eps, segs: p.segs, wobble: p.wobble, capTop: !!topRect, sideRows: sideC ? sideC.rows : null });
+  let geo = lathe.geo;
+  if (topRect) {
+    const Rr = lathe.topR, k = 0.97, dg = new THREE.CircleGeometry(Rr, p.segs * 4); dg.rotateX(-Math.PI / 2); dg.translate(0, lathe.topY, 0);
+    const dp = dg.attributes.position, du = dg.attributes.uv; for (let i = 0; i < du.count; i++) du.setXY(i, ...rectUV(topRect, S, 0.5 + (dp.getX(i) / Rr) * 0.5 * k, 0.5 + (dp.getZ(i) / Rr) * 0.5 * k));
+    geo = mergeGeometries([geo, dg]);
+  }
+  if (p.squash !== 1 && fam !== 'bag') geo.scale(1, 1, p.squash);
+  return { geo, atlas };
+}
+function buildBoxProp(p) {
+  const F0 = need('front', 'front'), bk = roleCell('back') ? need('back', 'back') : null, sd = roleCell('side') ? need('side', 'side') : null, tp = roleCell('top') ? need('top', 'top') : null;
+  const bf = bbox(F0.rows), mpp = p.measure === 'width' ? p.cm / 100 / bf.w : p.cm / 100 / bf.h, W = bf.w * mpp, H = bf.h * mpp;
+  let D = W * 0.5; if (p.depthFrom === 'manual') D = p.depthCm / 100; else if (p.depthFrom === 'top' && tp) D = bbox(tp.rows).h * mpp; else if (sd) D = bbox(sd.rows).w * mpp; else if (tp) D = bbox(tp.rows).h * mpp;
+  const sc = clamp(p.texMax / bf.h, 0.08, 1.5), views = { front: [F0, bf] }; if (bk) views.back = [bk, bbox(bk.rows)]; if (sd) views.side = [sd, bbox(sd.rows)]; if (tp) views.top = [tp, bbox(tp.rows)];
+  const rect = {}; let x = 0, rowH = 0;
+  for (const n of ['front', 'back', 'side']) if (views[n]) { const b = views[n][1]; rect[n] = { x, y: 0, w: Math.max(4, rd(b.w * sc)), h: Math.max(4, rd(b.h * sc)) }; x += rect[n].w + 2; rowH = Math.max(rowH, rect[n].h); }
+  let S = { w: x, h: rowH }; if (views.top) { const b = views.top[1]; rect.top = { x: 0, y: rowH + 2, w: Math.max(4, rd(b.w * sc)), h: Math.max(4, rd(b.h * sc)) }; S = { w: Math.max(S.w, rect.top.w), h: rect.top.y + rect.top.h }; }
+  rect.plain = { x: S.w + 2, y: 0, w: 8, h: 8 }; S = { w: S.w + 10, h: Math.max(S.h, 8) };
+  const atlas = document.createElement('canvas'); atlas.width = S.w; atlas.height = S.h; const ac = atlas.getContext('2d'); ac.fillStyle = '#808080'; ac.fillRect(0, 0, S.w, S.h);
+  for (const n of Object.keys(views)) ac.drawImage(despill(views[n][0], views[n][1], rect[n].w, rect[n].h), rect[n].x, rect[n].y);
+  ac.fillStyle = avgColour(F0); ac.fillRect(rect.plain.x, rect.plain.y, 8, 8);
+  const f = (n, flip) => ({ rect: rect[n] || rect.plain, flip: flip && !!rect[n] });
+  const geo = pillowBox({ W, H, D, seg: [2, 2, 1], bulge: p.bulge, S, faces: { pz: f('front'), nz: f('back'), px: f('side'), nx: f('side'), py: f('top'), ny: f('top', true) } });
+  return { geo, atlas };
+}
+function layDown(g) { g.rotateZ(-Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, 0); return g; }
+function toArrays(geo) {
+  const g = geo.index ? geo : (() => { const x = geo.clone(); x.setIndex([...Array(x.attributes.position.count).keys()]); return x; })();
+  g.computeBoundingBox(); const n = g.attributes.position.count;
+  return { pos: Float32Array.from(g.attributes.position.array), nor: Float32Array.from(g.attributes.normal.array), uv: Float32Array.from(g.attributes.uv.array), col: new Float32Array(n * 3).fill(1), idx: Uint32Array.from(g.index.array), tops: g.boundingBox.max.y, box: g.boundingBox.getSize(new THREE.Vector3()) };
+}
+function buildAll(p) {
+  notes.length = 0;
+  const r = p.family === 'box' ? buildBoxProp(p) : buildLatheProp(p); let geo = r.geo; if (p.lay) geo = layDown(geo);
+  const g = toArrays(geo); g.atlas = r.atlas; return g;
+}
+
+// =====================================================================================================================
+// ambient occlusion (same recipe as tools/lib.mjs bakeAO) + quantised GLB writer (same as easy_prop_maker.html)
+// =====================================================================================================================
+async function bakeAO(g, strength, shouldAbort) {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); mesh.updateMatrixWorld();
+  const size = Math.hypot(g.box.x, g.box.y, g.box.z), ray = new THREE.Raycaster(); ray.near = 0.004; ray.far = size / 3;
+  const n = g.pos.length / 3, cache = new Map(), light = new THREE.Vector3(0.4, 1, 0.3).normalize(); let seed = 1234; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pv = new THREE.Vector3(), nv = new THREE.Vector3(), d = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(), t = new THREE.Vector3(), o = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    pv.fromArray(g.pos, i * 3); nv.fromArray(g.nor, i * 3).normalize();
+    const key = [pv.x, pv.y, pv.z, nv.x, nv.y, nv.z].map((c) => c.toFixed(4)).join(','); let c = cache.get(key);
+    if (c === undefined) {
+      if (Math.abs(nv.y) < 0.9) t.set(0, 1, 0); else t.set(1, 0, 0); b1.crossVectors(nv, t).normalize(); b2.crossVectors(nv, b1); let hits = 0;
+      for (let s = 0; s < 32; s++) { const r1 = rnd(), r2 = rnd(), r = Math.sqrt(r1), ph = 2 * Math.PI * r2; d.copy(b1).multiplyScalar(r * Math.cos(ph)).addScaledVector(b2, r * Math.sin(ph)).addScaledVector(nv, Math.sqrt(1 - r1)); o.copy(pv).addScaledVector(nv, 0.003); ray.set(o, d); if (ray.intersectObject(mesh, false).length) hits++; }
+      const ao = 1 - hits / 32, kk = 0.55 + 0.45 * Math.max(0, nv.dot(light)); c = Math.min(1, ((1 - strength) + strength * ao) * (0.8 + 0.2 * kk)); cache.set(key, c);
+    }
+    g.col[i * 3] = g.col[i * 3 + 1] = g.col[i * 3 + 2] = c;
+    if (i % 60 === 59) { await new Promise((r) => setTimeout(r)); if (shouldAbort()) return false; }
+  }
+  geo.dispose(); return true;
+}
+async function writeGLB(name, g, atlas, quality) {
+  const n = g.pos.length / 3, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], g.pos[i * 3 + k]); mx[k] = Math.max(mx[k], g.pos[i * 3 + k]); }
+  const ctr = mn.map((v, k) => (v + mx[k]) / 2), half = mn.map((v, k) => Math.max(1e-6, (mx[k] - v) / 2));
+  const P16 = new Int16Array(n * 4), Nn = new Int8Array(n * 4), C = new Uint8Array(n * 4), qmin = [32767, 32767, 32767], qmax = [-32767, -32767, -32767], U4 = new Uint16Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) { const q = Math.round(clamp((g.pos[i * 3 + k] - ctr[k]) / half[k], -1, 1) * 32767); P16[i * 4 + k] = q; qmin[k] = Math.min(qmin[k], q); qmax[k] = Math.max(qmax[k], q); Nn[i * 4 + k] = Math.round(clamp(g.nor[i * 3 + k], -1, 1) * 127); C[i * 4 + k] = Math.round(clamp(g.col[i * 3 + k], 0, 1) * 255); }
+    U4[i * 2] = Math.round(clamp(g.uv[i * 2], 0, 1) * 65535); U4[i * 2 + 1] = Math.round(clamp(g.uv[i * 2 + 1], 0, 1) * 65535);
+  }
+  const idx = Uint16Array.from(g.idx);
+  let blob = await new Promise((r) => atlas.toBlob(r, 'image/webp', quality)), mime = 'image/webp';
+  if (!blob || blob.type !== 'image/webp') { blob = await new Promise((r) => atlas.toBlob(r, 'image/png')); mime = 'image/png'; }
+  const img = new Uint8Array(await blob.arrayBuffer()), chunks = [], views = []; let off = 0;
+  const add = (bytes, extra) => { views.push({ buffer: 0, byteOffset: off, byteLength: bytes.byteLength, ...extra }); chunks.push(bytes); off += (bytes.byteLength + 3) & ~3; return views.length - 1; };
+  const bv = { pos: add(new Uint8Array(P16.buffer), { byteStride: 8, target: 34962 }), nor: add(new Uint8Array(Nn.buffer), { byteStride: 4, target: 34962 }), uv: add(new Uint8Array(U4.buffer), { byteStride: 4, target: 34962 }),
+    col: add(new Uint8Array(C.buffer), { byteStride: 4, target: 34962 }), idx: add(new Uint8Array(idx.buffer), { target: 34963 }), img: add(img) };
+  const json = {
+    asset: { version: '2.0', generator: 'image2ps2 photo to prop' }, extensionsUsed: ['KHR_mesh_quantization', ...(mime === 'image/webp' ? ['EXT_texture_webp'] : [])],
+    scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name, mesh: 0, translation: ctr, scale: half }],
+    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, COLOR_0: 3 }, indices: 4, material: 0, mode: 4 }] }],
+    materials: [{ name, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.8 } }],
+    textures: [mime === 'image/webp' ? { sampler: 0, extensions: { EXT_texture_webp: { source: 0 } } } : { sampler: 0, source: 0 }], samplers: [{ wrapS: 33071, wrapT: 33071 }],
+    images: [{ bufferView: bv.img, mimeType: mime }],
+    accessors: [
+      { bufferView: bv.pos, componentType: 5122, normalized: true, count: n, type: 'VEC3', min: qmin, max: qmax }, { bufferView: bv.nor, componentType: 5120, normalized: true, count: n, type: 'VEC3' },
+      { bufferView: bv.uv, componentType: 5123, normalized: true, count: n, type: 'VEC2' }, { bufferView: bv.col, componentType: 5121, normalized: true, count: n, type: 'VEC3' },
+      { bufferView: bv.idx, componentType: 5123, count: idx.length, type: 'SCALAR' }],
+    bufferViews: views, buffers: [{ byteLength: off }],
+  };
+  json.extensionsRequired = [...json.extensionsUsed];
+  const jb = new TextEncoder().encode(JSON.stringify(json)), jp = (jb.length + 3) & ~3, total = 12 + 8 + jp + 8 + off, out = new Uint8Array(total), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true); dv.setUint32(12, jp, true); dv.setUint32(16, 0x4e4f534a, true); out.set(jb, 20); out.fill(0x20, 20 + jb.length, 20 + jp);
+  const bo = 20 + jp; dv.setUint32(bo, off, true); dv.setUint32(bo + 4, 0x004e4942, true);
+  let o = bo + 8; for (const c of chunks) { out.set(c, o); o += (c.byteLength + 3) & ~3; }
+  return out;
+}
+
+// =====================================================================================================================
+// preview scene
+// =====================================================================================================================
+const host = $('view'), renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); host.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1d22);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.003, 20), controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enablePan = false;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(2, 4, 3); scene.add(sun);
+const floor = new THREE.GridHelper(0.6, 12, 0x555b66, 0x2c3038); scene.add(floor);
+const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 })); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+let tex = null, lastFrame = '';
+function resize() { const w = host.clientWidth, h = host.clientHeight; if (w < 2) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); new ResizeObserver(resize).observe(host);
+function frameCamera(size) {
+  const r = Math.max(size.x, size.y, size.z, 0.04), d = (r * 0.9) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  controls.target.set(0, size.y / 2, 0); camera.position.set(d * 0.55, size.y * 0.7 + d * 0.25, d * 0.85); controls.minDistance = r * 0.8; controls.maxDistance = d * 4; controls.update();
+  const gs = Math.max(0.2, Math.ceil(r * 4 * 10) / 10); floor.scale.setScalar(gs / 0.6);
+}
+function setPreview(g) {
+  mesh.geometry.dispose(); const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  mesh.geometry = geo; if (tex) tex.dispose();
+  tex = new THREE.CanvasTexture(g.atlas); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapNearestFilter;
+  mesh.material.map = tex; mesh.material.needsUpdate = true; mesh.visible = true;
+  const k = g.box.toArray().map((v) => v.toFixed(3)).join(','); if (k !== lastFrame) { lastFrame = k; frameCamera(g.box); }
+}
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); }); resize();
+
+// =====================================================================================================================
+// rebuild loop
+// =====================================================================================================================
+let token = 0, timer = 0, current = null;
+function schedule(now = false) { clearTimeout(timer); timer = setTimeout(rebuild, now ? 0 : 140); }
+async function sizeOf(g, p) { return (await writeGLB('x', g, g.atlas, p.q)).byteLength; }
+async function rebuild({ skipAO = false } = {}) {
+  const my = ++token, p = P(); $('msg').style.display = 'none'; refreshScript(p);
+  if (!st.ctx) { $('msg').style.display = 'grid'; return null; }
+  let g;
+  try { g = buildAll(p); } catch (e) { $('msg').style.display = 'grid'; $('msg').textContent = e.message; $('export').disabled = true; mesh.visible = false; current = null; ['st1', 'st2', 'st3'].forEach((i) => ($(i).textContent = '')); return null; }
+  for (let i = 0; i < g.pos.length / 3; i++) { const v = clamp(0.85 + 0.15 * (g.pos[i * 3 + 1] / Math.max(0.01, g.tops)), 0.7, 1); g.col[i * 3] = g.col[i * 3 + 1] = g.col[i * 3 + 2] = v; }
+  $('note').textContent = notes.join(' '); current = g; setPreview(g); $('export').disabled = false; stats(g, p, null); if (my !== token) return null;
+  if (!skipAO && p.ao > 0) { const ok = await bakeAO(g, p.ao, () => my !== token); if (!ok) return null; setPreview(g); }
+  const size = await sizeOf(g, p); if (my !== token) return null; stats(g, p, size); return size;
+}
+function stats(g, p, size) {
+  $('st1').textContent = `${g.idx.length / 3} tris · ${g.pos.length / 3} verts`; $('st2').textContent = `atlas ${g.atlas.width}×${g.atlas.height}`;
+  const e = $('st3'); if (size == null) { e.textContent = '…'; e.className = ''; return; }
+  const kb = size / 1024, b = +$('budget').value; e.textContent = `${kb.toFixed(1)} KB`; e.className = kb <= b ? 'good' : 'warn';
+}
+async function fitBudget() {
+  const b = +$('budget').value * 1024; $('fit').disabled = true;
+  for (let i = 0; i < 24; i++) {
+    const size = await rebuild({ skipAO: true }); if (size == null || size <= b) break;
+    const tm = $('texMax'), q = $('q'), eps = $('eps');
+    if (+tm.value > 96) tm.value = Math.max(96, +tm.value - 32); else if (+q.value > 50) q.value = +q.value - 10; else if (document.body.dataset.fam !== 'box') eps.value = Math.min(8, +eps.value * 1.25); else break;
+    syncLabels();
+  }
+  $('fit').disabled = false; await rebuild();
+}
+
+// =====================================================================================================================
+// sheet view
+// =====================================================================================================================
+function redraw() {
+  if (!st.ctx) return; const cv = $('sheet'), s = Math.min(1, 1100 / st.W); cv.width = rd(st.W * s); cv.height = rd(st.H * s);
+  const c = cv.getContext('2d'); c.drawImage(st.cv, 0, 0, cv.width, cv.height); c.lineWidth = 1;
+  st.rows.forEach((R, r) => st.cols.forEach((C, ci) => { c.strokeStyle = r === st.row ? '#6ea8fe' : 'rgba(255,255,255,.22)'; c.lineWidth = r === st.row ? 2 : 1; c.strokeRect(C.a * s + 0.5, R.a * s + 0.5, (C.b - C.a) * s, (R.b - R.a) * s); }));
+  const tags = { front: 'F', back: 'B', side: 'S', top: 'T' }, show = $('showMask').checked, p = P();
+  for (const role of Object.keys(tags)) {
+    const i = st.roles[role] === 's' ? st.roles.front : st.roles[role], rect = i >= 0 ? cellRect(st.row, i) : null; if (!rect) continue;
+    c.fillStyle = '#6ea8fe'; c.font = `bold ${Math.max(12, rd(cv.width / 40))}px system-ui`; c.fillText(tags[role] + (st.roles[role] === 's' ? '=F' : ''), rect.x * s + 4, rect.y * s + 14);
+    if (!show) continue;
+    try {
+      const ex = extract(rect, p), tmp = document.createElement('canvas'); tmp.width = ex.W; tmp.height = ex.H; const ic = tmp.getContext('2d'), im = ic.createImageData(ex.W, ex.H);
+      for (const r of ex.rows) for (let x = r.l; x <= r.r; x++) { const o = (r.y * ex.W + x) * 4; im.data[o] = 111; im.data[o + 1] = 207; im.data[o + 2] = 151; im.data[o + 3] = 110; }
+      ic.putImageData(im, 0, 0); c.drawImage(tmp, rect.x * s, rect.y * s, ex.W * s, ex.H * s);
+      c.strokeStyle = '#ef6b6b'; c.lineWidth = 1.5; c.beginPath(); ex.rows.forEach((r, k) => { const X = (rect.x + r.l) * s, Y = (rect.y + r.y) * s; k ? c.lineTo(X, Y) : c.moveTo(X, Y); }); ex.rows.slice().reverse().forEach((r) => c.lineTo((rect.x + r.r) * s, (rect.y + r.y) * s)); c.closePath(); c.stroke();
+    } catch {}
+  }
+}
+$('sheet').addEventListener('click', (e) => {
+  const b = $('sheet').getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * st.W, y = ((e.clientY - b.top) / b.height) * st.H;
+  const r = st.rows.findIndex((R) => y >= R.a && y <= R.b); if (r >= 0) { st.row = r; redraw(); schedule(true); }
+});
+
+// =====================================================================================================================
+// UI wiring
+// =====================================================================================================================
+const FAM = { bottle: 'lathe', bag: 'lathe', produce: 'lathe', box: 'box' };
+const DEFAULTS = { bottle: { dome: 0, squash: 100, wobble: false, topDisc: true }, bag: { dome: 0, squash: 100, wobble: false, topDisc: false }, produce: { dome: 15, squash: 85, wobble: true, topDisc: false } };
+function syncLabels() {
+  const f = { eps: (v) => v + ' px', segs: (v) => v * 2, dome: (v) => v + '%', squash: (v) => v + '%', texMax: (v) => v + ' px', q: (v) => v, ao: (v) => v + '%', margin: (v) => v + ' px', tol: (v) => v, bulge: (v) => v + ' mm' };
+  for (const [id, fn] of Object.entries(f)) { const e = $(id); e.parentElement.querySelector('.v').textContent = fn(e.value); }
+}
+function refreshScript(p) {
+  const fr = roleCell('front'), bk = roleCell('back'), sd = roleCell('side'), tp = roleCell('top'); if (!fr || p.family === 'box') { $('script').value = p.family === 'box' ? '// Box: see props/pocky/build.mjs (pillowBox from front/back/side/top cells)' : ''; return; }
+  const cell = (c) => `{ x: ${c.x}, y: ${c.y}, w: ${c.w}, h: ${c.h} }`, name = ($('name').value || 'my_prop').replace(/[^\w-]+/g, '_');
+  $('script').value = `import { buildPhotoProp } from '../../tools/lib.mjs';\nconst here = new URL('.', import.meta.url).pathname;\nconsole.log('${name}', await buildPhotoProp({\n  name: '${name}', out: here + '../../assets/${name}.glb', dir: here, src: here + '../${st.name || 'sheet'}.jpg', key: true,\n  frontCell: ${cell(fr)}, backCell: ${cell(bk || fr)},${tp && p.topDisc ? ` topCell: ${cell(tp)},` : ''}${sd && p.family === 'bag' ? ` sideCell: ${cell(sd)},` : ''}\n  ${p.measure === 'width' ? '// width' : 'length'}: ${p.cm / 100}, scale: 1, eps: ${p.eps},${p.dome ? ` domeTop: ${p.dome},` : ''}${p.squash !== 1 && p.family !== 'bag' ? ` zScale: ${p.squash},` : ''}${p.wobble ? ' wobble: true,' : ''}\n}));\n// key:true assumes a magenta background (lib despills magenta); this page keys on any plain colour.`;
+}
+function setFamily(f, applyDefaults) {
+  document.body.dataset.fam = f; if (applyDefaults && DEFAULTS[f]) { const d = DEFAULTS[f]; $('dome').value = d.dome; $('squash').value = d.squash; $('wobble').checked = d.wobble; $('topDisc').checked = d.topDisc; }
+  syncLabels();
+}
+$('drop').onclick = () => $('file').click(); $('file').onchange = (e) => loadFile(e.target.files[0]);
+for (const ev of ['dragover', 'dragenter']) document.addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.remove('over'); });
+document.addEventListener('drop', (e) => loadFile(e.dataTransfer.files[0]));
+$('detect').onclick = () => { detectGrid(); redraw(); schedule(true); };
+const eq = () => { st.cols = equal(st.W, clamp(+$('cols').value | 0, 1, 12)); st.rows = equal(st.H, clamp(+$('rows').value | 0, 1, 12)); st.row = Math.min(st.row, st.rows.length - 1); afterGrid(true); redraw(); schedule(true); };
+$('cols').onchange = $('rows').onchange = eq;
+$('preset').onchange = () => { applyPreset(); redraw(); schedule(true); };
+for (const id of ['rFront', 'rBack', 'rSide', 'rTop']) $(id).onchange = () => { readRoles(); redraw(); schedule(true); };
+$('showMask').onchange = redraw;
+$('family').onchange = () => { setFamily($('family').value, true); schedule(true); };
+for (const id of ['cm', 'measure', 'autoKey', 'keyHex', 'tol', 'margin', 'eps', 'segs', 'dome', 'squash', 'wobble', 'topDisc', 'lay', 'texMax', 'q', 'ao', 'depthFrom', 'depthCm', 'bulge', 'budget'])
+  $(id).addEventListener('input', () => { syncLabels(); if (['tol', 'margin', 'autoKey', 'keyHex'].includes(id)) redraw(); schedule(); });
+$('name').oninput = () => refreshScript(P());
+$('fit').onclick = fitBudget;
+$('export').onclick = async () => {
+  if (!current) return; const name = ($('name').value || 'my_prop').replace(/[^\w-]+/g, '_'), p = P(), bytes = await writeGLB(name, current, current.atlas, p.q);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' })); a.download = name + '.glb'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`Saved ${name}.glb (${(bytes.length / 1024).toFixed(1)} KB)`);
+};
+syncLabels(); setFamily('bottle', false);
+window.__p2p = { loadFile, st, rebuild, get current() { return current; } };   // test hook
+</script>
+</body>
+</html>
