@@ -57,6 +57,11 @@ Placeholders (soon): plate, pot, square bottle. PS2 look = opaque, baked highlig
 Own quantised GLB writer (KHR_mesh_quantization + EXT_texture_webp, ~15KB, budget 16KB). "Save project" = json with art; "Fine-tune in full editor" hands off via IndexedDB (`editor.html?restore=1`).
 Label keeps the template's aspect ratio (arc is derived from label height and radius). Code is duplicated with editor.html (AO bake, etc.), not yet a shared module.
 
+## Photo to Prop (`photo_to_prop.html`)
+Browser tool for the photo-sheet path (same ideas as `tools/lib.mjs`, ported to canvas): drop a sheet -> grid auto-detected (any dark/light lines; label strip + one big region gets split in 4) -> tap the object's row -> pick which column is front/back/side/top -> type real cm -> live 3D preview -> download .glb (own quantised writer, WebP atlas; "Fit to N KB" lowers texture/quality/detail).
+Types: bottle/jar/can (lathe + optional flat lid from Top; skipped automatically if the top view is much narrower than the body, e.g. nozzles), bag/pack (lathe + Side photo ellipses), produce (round top, squash, follow bend), box (pillow box). Background key = auto from the cell border (any plain colour), Tolerance slider; "Show what the tool sees" overlays mask + outline. Collapsible "repo build script" prints matching `buildPhotoProp` args.
+Not covered: seamless dome (`buildDomeProp`), card props, alpha cutouts. Export is not meshopt-slimmed: run `node tools/optimize.mjs`.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.
