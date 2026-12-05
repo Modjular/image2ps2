@@ -11,7 +11,7 @@ const VIEW = { back: `同一件商品，从正后方看的背面正视图：背�
 const G = {
   can: ['一个不透明的金属马口铁罐头，纸标签包裹整个罐身', 'L', 'eps:5', ['back']], tall: ['一个高圆筒形硬纸金属罐，印刷标签', 'L', 'eps:5', ['back']], soda: ['一个铝制易拉罐汽水', 'L', 'eps:5', ['back']],
   tea: ['一个圆形装饰茶叶铁盒', 'L', 'eps:5', ['back']], box: ['一个棱角分明的硬纸板方盒（刚性长方体，不是袋子），正面朝前', 'B', 'depth:0.33', ['back', 'side', 'top']], bag: ['一个纸袋，正面朝前', 'B', 'depth:0.5,bulge:0.012', ['back', 'side', 'top']],
-  jar: ['一个带金属盖和标签的玻璃罐', 'L', 'eps:5', ['back']], bottle: ['一个带标签的瓶子', 'L', 'eps:5', ['back']], spice: ['一个带撒盖的小玻璃调料罐', 'L', 'eps:5', ['back']],
+  jar: ['一个带金属盖和标签的玻璃罐，罐身完全不透明，内容物把整个罐身填满，玻璃不透出背景，无透明反光', 'L', 'eps:5', ['back']], bottle: ['一个带标签的瓶子，瓶身完全不透明（像不透明塑料或深色瓶），不透出背景，无透明反光', 'L', 'eps:5', ['back']], spice: ['一个带撒盖的小调料罐，罐身不透明，不透出背景，无透明反光', 'L', 'eps:5', ['back']],
   carton: ['一个纸质饮料盒（屋顶形盒顶，棱角分明）', 'B', 'depth:0.9', ['back', 'side', 'top']], tub: ['一个带盖的塑料盒', 'L', 'eps:5', ['back']], fruit: ['一个完整的', 'L', 'eps:5', ['back']],
 };
 // group|English label name|content/colours (zh)|height cm
