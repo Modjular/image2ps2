@@ -174,7 +174,7 @@ export function bakeAO(geo, samples = 48) {
 }
 
 // ---------- export + slim pass ----------
-export async function exportGLB({ name, geo, atlasPng, out, alpha = false }) {
+export async function exportGLB({ name, geo, atlasPng, out, alpha = false, quality = 80 }) {
   const doc = new Document();
   const buf = doc.createBuffer();
   const mk = (type, arr, a) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf);
@@ -202,7 +202,7 @@ export async function exportGLB({ name, geo, atlasPng, out, alpha = false }) {
     quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 12, quantizeColor: 8 }),
     prune(),
     meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 80 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', quality }),
   );
   await io.write(out, doc);
   const size = (await fs.stat(out)).size;
@@ -339,7 +339,7 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  * frontCell/backCell: photo cells {x,y,w,h}. mpp: metres per photo px. scale: atlas px per photo px.
  * patch: [[y0,y1]] row ranges to bridge. wobble: follow the centre line (bent shapes). post(geo): final transform.
  */
-export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, sideCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g, domeTop = 0, alphaCut = false }) {
+export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, sideCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g, domeTop = 0, alphaCut = false, quality = 80 }) {
   const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
   let front = await sil(src, frontCell); const back = backCell ? await sil(src, backCell) : front;   // no backCell: back half reuses a clean strip of the front photo
   if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
@@ -386,7 +386,7 @@ export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell,
   }
   if (zScale !== 1) geo.scale(1, 1, zScale);      // flatten depth (front/side ratio, e.g. mango)
   geo = post(geo); bakeAO(geo);
-  return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: alphaCut })), atlas: `${S.w}x${S.h}` };
+  return { ...(await exportGLB({ name, geo, atlasPng, out, alpha: alphaCut, quality })), atlas: `${S.w}x${S.h}` };
 }
 
 /** Silhouette of an object on a flat key-colour background (default magenta). Absolute source px. */
@@ -521,4 +521,21 @@ export async function buildFrontBox({ name, out, dir, src, frontCell, length, de
   const P = { rect: rp }, geo = pillowBox({ W, H: length, D: W * depth, seg: [3, 3, 1], bulge, S, faces: { pz: { rect: rf }, nz: P, px: { rect: rs }, nx: { rect: rs }, py: P, ny: P } });
   bakeAO(geo);
   return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+}
+
+/** Box/carton/bag from separate magenta-key photos of each face (front/back/side/top, each in its own cell of `src`). Bottom + missing faces = average colour. */
+export async function buildBox4({ name, out, dir, src, cells, length, depth = 0.35, bulge = 0.003, texH = 256, quality = 80 }) {
+  const bb = {}; for (const [k, c] of Object.entries(cells)) { const rows = await silhouetteKey(src, c), lo = Math.min(...rows.map((r) => r.l)); bb[k] = { x: lo, y: rows[0].y, w: Math.max(...rows.map((r) => r.r)) - lo + 1, h: rows.length }; }
+  const f = bb.front, mpp = length / f.h, W = f.w * mpp, sc = Math.min(1, texH / f.h), rd = Math.round;
+  const [r, g, b] = await sharp(src).extract({ left: f.x + (f.w * 0.3 | 0), top: f.y + (f.h * 0.3 | 0), width: f.w * 0.4 | 0 || 1, height: f.h * 0.4 | 0 || 1 }).resize(1, 1).raw().toBuffer();
+  const rect = {}; let x = 0, h = 0;
+  for (const k of Object.keys(bb)) { rect[k] = { x, y: 0, w: Math.max(4, rd(bb[k].w * sc)), h: Math.max(4, rd(bb[k].h * sc)) }; x += rect[k].w + 2; h = Math.max(h, rect[k].h); }
+  rect.plain = { x, y: 0, w: 8, h: 8 }; const S = { w: x + 8, h: Math.max(h, 8) }, atlas = new Atlas(S.w, S.h);
+  for (const k of Object.keys(bb)) await atlas.crop(src, bb[k], rect[k], [255, 0, 255]);
+  await atlas.svg(rect.plain, `<rect width="8" height="8" fill="rgb(${r},${g},${b})"/>`);
+  const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
+  const R = (k, flip) => ({ rect: rect[k] || rect.plain, flip: flip && !!rect[k] });
+  const geo = pillowBox({ W, H: length, D: W * depth, seg: [3, 3, 1], bulge, S, faces: { pz: R('front'), nz: R('back'), px: R('side'), nx: R('side'), py: R('top'), ny: R('plain') } });
+  bakeAO(geo);
+  return { ...(await exportGLB({ name, geo, atlasPng, out, quality })), atlas: `${S.w}x${S.h}` };
 }
