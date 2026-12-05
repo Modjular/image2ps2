@@ -30,5 +30,15 @@
   {"name": "Chili Sauce", "file": "chili-sauce.glb", "prop": "chilisauce"},
   {"name": "Napa Cabbage 2", "file": "napa-cabbage-2.glb", "prop": "napa2"},
   {"name": "Kimchi Jar", "file": "kimchi-jar.glb", "prop": "kimchi"},
-  {"name": "Matcha Sticks", "file": "pocky-box.glb", "prop": "pocky"}
+  {"name": "Matcha Sticks", "file": "pocky-box.glb", "prop": "pocky"},
+  {"name": "Green tea", "file": "cup_green_tea.glb", "prop": "cup_green_tea"},
+  {"name": "Coffee", "file": "cup_coffee.glb", "prop": "cup_coffee"},
+  {"name": "Peas", "file": "cup_peas.glb", "prop": "cup_peas"},
+  {"name": "Cola", "file": "cup_cola.glb", "prop": "cup_cola"},
+  {"name": "Corn flakes", "file": "cup_corn_flakes.glb", "prop": "cup_corn_flakes"},
+  {"name": "Flour", "file": "cup_flour.glb", "prop": "cup_flour"},
+  {"name": "Strawberry jam", "file": "cup_strawberry_jam.glb", "prop": "cup_strawberry_jam"},
+  {"name": "Milk", "file": "cup_milk.glb", "prop": "cup_milk"},
+  {"name": "Lemon", "file": "cup_lemon.glb", "prop": "cup_lemon"},
+  {"name": "Ketchup", "file": "cup_ketchup.glb", "prop": "cup_ketchup"}
 ]

@@ -62,6 +62,9 @@ Browser tool for the photo-sheet path (same ideas as `tools/lib.mjs`, ported to 
 Types: bottle/jar/can (lathe + optional flat lid from Top; skipped automatically if the top view is much narrower than the body, e.g. nozzles), bag/pack (lathe + Side photo ellipses), produce (round top, squash, follow bend), box (pillow box). Background key = auto from the cell border (any plain colour), Tolerance slider; "Show what the tool sees" overlays mask + outline. Collapsible "repo build script" prints matching `buildPhotoProp` args.
 Not covered: seamless dome (`buildDomeProp`), card props, alpha cutouts. Export is not meshopt-slimmed: run `node tools/optimize.mjs`.
 
+## Cupboard props from text (`tools/gen.mjs`)
+`NODE_USE_ENV_PROXY=1 node tools/gen.mjs peas,coffee|all [--redo]`: item table in the file (group|name|prompt|cm) -> FLUX-2-klein-9b front view on magenta (Deep Infra, ~$0.0056/img, key via proxy or DEEPINFRA_TOKEN) -> bg snapped to pure magenta -> `props/cup_<name>/{concept.png,build.mjs}` -> GLB + manifest. Builders: lathe (`buildPhotoProp` w/o `backCell` = back reuses a front strip) for cans/jars/bottles/fruit, `buildFrontBox` for boxes/cartons/bags. Not done yet: utensils/cookware/trash (need flat extrusions), dropped: trash items. Pilot of 10 cost $0.056.
+
 ## Conventions
 - 1 unit = 1m, origin bottom-centre, +Y up, front +Z, one mesh/material/atlas, COLOR_0 = AO.
 - Dielines: hinge edge of a flap = edge touching its panel; flaps printed upside-down get `flip:true`.

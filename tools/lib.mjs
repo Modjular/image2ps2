@@ -341,7 +341,7 @@ function patchRows(rows, y0, y1) {   // linearly bridge a dropout (e.g. clear gl
  */
 export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell, mpp, length, key = false, topCell = null, sideCell = null, zScale = 1, scale = 1, eps = 2, segs = 8, wobble = false, patch = [], post = (g) => g, domeTop = 0, alphaCut = false }) {
   const sil = key ? silhouetteKey : silhouette;   // key: chroma-key (magenta) background instead of edge gradients
-  let front = await sil(src, frontCell); const back = await sil(src, backCell);
+  let front = await sil(src, frontCell); const back = backCell ? await sil(src, backCell) : front;   // no backCell: back half reuses a clean strip of the front photo
   if (length) mpp = length / front.length;       // length = real height (m) of the front silhouette
   for (const [y0, y1] of patch) front = patchRows(front, y0, y1);
   let back_ = back;
@@ -373,7 +373,7 @@ export async function buildPhotoProp({ name, out, dir, src, frontCell, backCell,
   const K = key ? [255, 0, 255] : null;
   if (alphaCut) {   // real see-through gaps (ginger clefts): atlas alpha from the key, material = MASK
     for (const [c, r] of [[cf, frontRect], [cb, backRect]]) { const a = await keyCutout(src, c, false); await atlas.raw(a.rgba, a.w, a.h, r); }
-  } else { await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, cb, backRect, K); }
+  } else { await atlas.crop(src, cf, frontRect, K); await atlas.crop(src, backCell ? cb : { x: cf.x + rd(cf.w * 0.15), y: cf.y, w: 6, h: cf.h }, backRect, K); }
   if (topRect) await atlas.crop(src, topBox, topRect, K);
   const atlasPng = await atlas.png();
   await fs.writeFile(dir + '/atlas.png', atlasPng);
@@ -505,5 +505,20 @@ export async function buildDomeProp({ name, out, dir, src, profileCell, domeCell
   let geo = mergeParts([dome, face]);
   geo.computeBoundingBox(); const b = geo.boundingBox;
   geo.translate(0, -b.min.y, -(b.min.z + b.max.z) / 2); bakeAO(geo);
+  return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
+}
+
+/** Box/carton/bag from ONE front photo (magenta key): front face = photo, side faces = a strip of its left edge, the rest = its average colour. */
+export async function buildFrontBox({ name, out, dir, src, frontCell, length, depth = 0.35, bulge = 0.003, texH = 256 }) {
+  const rows = await silhouetteKey(src, frontCell), lo = Math.min(...rows.map((r) => r.l)), bb = { x: lo, y: rows[0].y, w: Math.max(...rows.map((r) => r.r)) - lo + 1, h: rows.length };
+  const mpp = length / bb.h, W = bb.w * mpp, sc = Math.min(1, texH / bb.h), fw = Math.round(bb.w * sc), fh = Math.round(bb.h * sc);
+  const [r, g, b] = (await sharp(src).extract({ left: bb.x + (bb.w * 0.3 | 0), top: bb.y + (bb.h * 0.3 | 0), width: bb.w * 0.4 | 0 || 1, height: bb.h * 0.4 | 0 || 1 }).resize(1, 1).raw().toBuffer());
+  const S = { w: fw + 22, h: fh }, rf = { x: 0, y: 0, w: fw, h: fh }, rs = { x: fw + 2, y: 0, w: 8, h: fh }, rp = { x: fw + 12, y: 0, w: 8, h: 8 };
+  const atlas = new Atlas(S.w, S.h);
+  await atlas.crop(src, bb, rf, [255, 0, 255]); await atlas.crop(src, { x: bb.x + 2, y: bb.y, w: Math.max(4, bb.w * 0.06 | 0), h: bb.h }, rs, [255, 0, 255]);
+  await atlas.svg(rp, `<rect width="8" height="8" fill="rgb(${r},${g},${b})"/>`);
+  const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
+  const P = { rect: rp }, geo = pillowBox({ W, H: length, D: W * depth, seg: [3, 3, 1], bulge, S, faces: { pz: { rect: rf }, nz: P, px: { rect: rs }, nx: { rect: rs }, py: P, ny: P } });
+  bakeAO(geo);
   return { ...(await exportGLB({ name, geo, atlasPng, out })), atlas: `${S.w}x${S.h}` };
 }
