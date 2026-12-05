@@ -71,7 +71,7 @@ export function rectUV(r, S, fu, fv) {
  * Box whose faces are UV-mapped to atlas rects, with a soft "pillow" bulge along each face normal.
  * faces: { px, nx, py, ny, pz, nz } -> { rect, flip? }. Origin: bottom centre, front = +Z.
  */
-export function pillowBox({ W, H, D, seg = [4, 4, 2], bulge = 0, faces, S }) {
+export function pillowBox({ W, H, D, seg = [4, 4, 2], bulge = 0, gable = 0, faces, S }) {
   const g = new THREE.BoxGeometry(W, H, D, ...seg);
   const pos = g.attributes.position, uv = g.attributes.uv;
   const order = ['px', 'nx', 'py', 'ny', 'pz', 'nz']; // BoxGeometry group order
@@ -107,6 +107,7 @@ export function pillowBox({ W, H, D, seg = [4, 4, 2], bulge = 0, faces, S }) {
       if (n === 'z') pos.setZ(i, z + sign * bulge * fall);
     }
   }
+  if (gable) for (let i = 0; i < pos.count; i++) { const t = (pos.getY(i) + hh - (H - gable * H)) / (gable * H); if (t > 0) pos.setZ(i, pos.getZ(i) * (1 - Math.min(1, t))); }   // gable roof: top ring pinched to a ridge along X
   g.computeVertexNormals();
   g.translate(0, hh, 0);
   return g;
@@ -524,7 +525,7 @@ export async function buildFrontBox({ name, out, dir, src, frontCell, length, de
 }
 
 /** Box/carton/bag from separate magenta-key photos of each face (front/back/side/top, each in its own cell of `src`). Bottom + missing faces = average colour. */
-export async function buildBox4({ name, out, dir, src, cells, length, depth = 0.35, bulge = 0.003, texH = 256, quality = 80 }) {
+export async function buildBox4({ name, out, dir, src, cells, length, depth = 0.35, bulge = 0.003, seg = [3, 3, 1], gable = 0, texH = 256, quality = 80 }) {
   const bb = {}; for (const [k, c] of Object.entries(cells)) { const rows = await silhouetteKey(src, c), lo = Math.min(...rows.map((r) => r.l)); bb[k] = { x: lo, y: rows[0].y, w: Math.max(...rows.map((r) => r.r)) - lo + 1, h: rows.length }; }
   const f = bb.front, mpp = length / f.h, W = f.w * mpp, sc = Math.min(1, texH / f.h), rd = Math.round;
   const [r, g, b] = await sharp(src).extract({ left: f.x + (f.w * 0.3 | 0), top: f.y + (f.h * 0.3 | 0), width: f.w * 0.4 | 0 || 1, height: f.h * 0.4 | 0 || 1 }).resize(1, 1).raw().toBuffer();
@@ -535,7 +536,7 @@ export async function buildBox4({ name, out, dir, src, cells, length, depth = 0.
   await atlas.svg(rect.plain, `<rect width="8" height="8" fill="rgb(${r},${g},${b})"/>`);
   const atlasPng = await atlas.png(); await fs.writeFile(dir + '/atlas.png', atlasPng);
   const R = (k, flip) => ({ rect: rect[k] || rect.plain, flip: flip && !!rect[k] });
-  const geo = pillowBox({ W, H: length, D: W * depth, seg: [3, 3, 1], bulge, S, faces: { pz: R('front'), nz: R('back'), px: R('side'), nx: R('side'), py: R('top'), ny: R('plain') } });
+  const geo = pillowBox({ W, H: length, D: W * depth, seg: gable ? [seg[0], Math.round(1 / gable), seg[2]] : seg, bulge, gable, S, faces: { pz: R('front'), nz: R('back'), px: R('side'), nx: R('side'), py: R('top'), ny: R('plain') } });
   bakeAO(geo);
   return { ...(await exportGLB({ name, geo, atlasPng, out, quality })), atlas: `${S.w}x${S.h}` };
 }

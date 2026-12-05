@@ -3,5 +3,5 @@ import { buildBox4 } from '../../tools/lib.mjs';
 const here = new URL('.', import.meta.url).pathname;
 console.log('cup_flour', await buildBox4({
   name: 'cup_flour', out: here + '../../assets/cup_flour.glb', dir: here, src: here + 'sheet.png', key: true, cells: { front: { x: 4, y: 4, w: 504, h: 760 }, back: { x: 516, y: 4, w: 504, h: 760 }, side: { x: 1028, y: 4, w: 504, h: 760 }, top: { x: 1540, y: 4, w: 504, h: 760 } }, texH: 160, quality: 70,
-  length: 0.25, depth:0.5,bulge:0.012,
+  length: 0.25, depth:0.3,bulge:0.016,seg:[8,10,4],
 }));

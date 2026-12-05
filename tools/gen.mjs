@@ -10,9 +10,9 @@ const VIEW = { back: `同一件商品，从正后方看的背面正视图：背�
 // group: [shape (zh), builder L=lathe B=box, builder opts, views to generate]
 const G = {
   can: ['一个不透明的金属马口铁罐头，纸标签包裹整个罐身', 'L', 'eps:5', ['back']], tall: ['一个高圆筒形硬纸金属罐，印刷标签', 'L', 'eps:5', ['back']], soda: ['一个铝制易拉罐汽水', 'L', 'eps:5', ['back']],
-  tea: ['一个圆形装饰茶叶铁盒', 'L', 'eps:5', ['back']], box: ['一个棱角分明的硬纸板方盒（刚性长方体，不是袋子），正面朝前', 'B', 'depth:0.33', ['back', 'side', 'top']], bag: ['一个纸袋，正面朝前', 'B', 'depth:0.5,bulge:0.012', ['back', 'side', 'top']],
+  tea: ['一个圆形装饰茶叶铁盒', 'L', 'eps:5', ['back']], box: ['一个棱角分明的硬纸板方盒（刚性长方体，不是袋子），正面朝前', 'B', 'depth:0.33', ['back', 'side', 'top']], bag: ['一个纸袋，正面朝前', 'B', 'depth:0.3,bulge:0.016,seg:[8,10,4]', ['back', 'side', 'top']],
   jar: ['一个带金属盖和标签的玻璃罐，罐身完全不透明，内容物把整个罐身填满，玻璃不透出背景，无透明反光', 'L', 'eps:5', ['back']], bottle: ['一个带标签的瓶子，瓶身完全不透明（像不透明塑料或深色瓶），不透出背景，无透明反光', 'L', 'eps:5', ['back']], spice: ['一个带撒盖的小调料罐，罐身不透明，不透出背景，无透明反光', 'L', 'eps:5', ['back']],
-  carton: ['一个纸质饮料盒（屋顶形盒顶，棱角分明）', 'B', 'depth:0.9', ['back', 'side', 'top']], tub: ['一个带盖的塑料盒', 'L', 'eps:5', ['back']], fruit: ['一个完整的', 'L', 'eps:5', ['back']],
+  carton: ['一个纸质饮料盒（屋顶形盒顶，棱角分明）', 'B', 'depth:1,gable:0.25', ['back', 'side', 'top']], tub: ['一个带盖的塑料盒', 'L', 'eps:5', ['back']], fruit: ['一个完整的', 'L', 'eps:5', ['back']],
 };
 // group|English label name|content/colours (zh)|height cm
 const ITEMS = `can|Peas|绿色标签，豌豆荚插画|10.5
@@ -58,7 +58,7 @@ spice|Salt|里面是白色盐|10
 spice|Garlic paste|里面是米色蒜蓉酱|10
 carton|Milk|白色，蓝色条纹|24
 carton|Orange juice|橙色，橙子插画|24
-carton|Egg box|灰褐色蛋盒，合上盖子|7
+box|Egg box|灰褐色蛋盒，合上盖子|7
 tub|Berry yogurt|白色盒子，粉色盖子，浆果插画|7.5
 tub|Plain yogurt|白色盒子，蓝色盖子|7.5
 tub|Leftover stew|透明盒子，里面是棕色炖菜，白色盖子|9
