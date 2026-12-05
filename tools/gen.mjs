@@ -2,10 +2,10 @@
 // Usage (repo root): NODE_USE_ENV_PROXY=1 node tools/gen.mjs [peas,coffee,...|all] [--redo]   Key is injected by the sandbox proxy; elsewhere set DEEPINFRA_TOKEN.
 // ~$0.0056/image. Style: grungy Chinese grocery in grandma's pantry. Prompts are Chinese, label names stay English (the model can't spell Chinese).
 import sharp from 'sharp'; import fs from 'node:fs/promises'; import { pathToFileURL } from 'node:url';
-const root = new URL('..', import.meta.url).pathname, MODEL = 'black-forest-labs/FLUX-2-klein-9b', API = 'https://api.deepinfra.com/v1/';
-const STYLE = '风格：老旧杂货铺里的陈年食品包装。标签（仅标签部分）泛黄褪色、边角磨损、有轻微划痕，印有复古插画，红黄金色调；标签上的英文产品名用粗体大字清晰印刷，拼写完全正确，旁边配少量中文小字作装饰；一张贴歪的价格贴纸；包装完好无变形，表面略有磨损，陈旧但不脏。容器里的内容物保持其真实自然的颜色';
+const root = new URL('..', import.meta.url).pathname, MODEL = 'black-forest-labs/FLUX-2-klein-9b', FRONT = 'black-forest-labs/FLUX-2-pro', API = 'https://api.deepinfra.com/v1/';
+const STYLE = '风格：老式中国杂货铺里的复古食品包装。干净完好的表面，无污渍无磨损无划痕；印有复古插画，红黄金色调；标签上的英文产品名用粗体大字清晰印刷，拼写完全正确，旁边配少量中文小字作装饰；一张贴歪的价格贴纸或小印章作装饰；包装完好无变形。容器里的内容物保持其真实自然的颜色';
 const TAIL = '正交视角，居中，完整展示物体并留有边距，画面中没有其他物体，均匀平光，无阴影，背景为纯平的洋红色';
-const SAME = '保持完全相同的颜色、旧化磨损和外形，背景仍为纯平洋红色，无阴影，正交视角，居中，完整显示';
+const SAME = '保持完全相同的颜色和外形，背景仍为纯平洋红色，无阴影，正交视角，居中，完整显示';
 const VIEW = { back: `同一件商品，从正后方看的背面正视图：背面有小号配料文字、营养成分表和条形码，${SAME}`, side: `同一件商品，只显示它窄的那一个侧面，正对镜头的侧面正视图，侧面上有少量文字和图案，${SAME}`, top: `同一件商品，从正上方垂直向下俯视的顶视图，只看到顶面，${SAME}` };
 // group: [shape (zh), builder L=lathe B=box, builder opts, views to generate]
 const G = {
@@ -84,7 +84,7 @@ async function snap(buf) {   // flood-fill the border background to pure magenta
 const stat = { cost: 0, edits: 0 };
 const auth = process.env.DEEPINFRA_TOKEN ? { authorization: 'Bearer ' + process.env.DEEPINFRA_TOKEN } : {};
 const retry = async (f) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 1) throw e; } };
-const t2i = (prompt) => retry(async () => { const r = await (await fetch(`${API}inference/${MODEL}`, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify({ prompt, width: 512, height: 768 }) })).json(); stat.cost += r.inference_status.cost; return Buffer.from(r.images[0].split(',')[1], 'base64'); });
+const t2i = (prompt) => retry(async () => { const j = await (await fetch(`${API}openai/images/generations`, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify({ model: FRONT, prompt, size: '768x1024', response_format: 'b64_json', n: 1 }) })).json(); stat.cost += 0.03; return Buffer.from(j.data[0].b64_json, 'base64'); });
 const edit = (img, prompt) => retry(async () => { const f = new FormData(); f.set('model', MODEL); f.set('prompt', prompt); f.set('image', new Blob([img], { type: 'image/png' }), 'a.png'); stat.edits++;
   const r = await (await fetch(`${API}openai/images/edits`, { method: 'POST', headers: auth, body: f })).json(); return Buffer.from(r.data[0].b64_json, 'base64'); });
 const manifestPath = root + 'assets/manifest.json', manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
@@ -94,7 +94,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {   // 4 workers
     await fs.mkdir(dir, { recursive: true });
     try {
       if (redo || !(await fs.stat(dir + 'concept.png').catch(() => 0))) {
-        await fs.writeFile(dir + 'concept.png', await snap(await t2i(`产品渲染图：${shape}，${extra}${label}。${g === 'fruit' ? '写实旧货摊水果，略有瑕疵和斑点' : STYLE}。正视图，${TAIL}`)));
+        await fs.writeFile(dir + 'concept.png', await snap(await t2i(`产品渲染图：${shape}，${extra}${label}。${g === 'fruit' ? '写实水果摊水果，自然完好' : STYLE}。正视图，${TAIL}`)));
         const front = await fs.readFile(dir + 'concept.png');
         for (const v of views) await fs.writeFile(dir + v + '.png', await snap(await edit(front, VIEW[v])));
       }
